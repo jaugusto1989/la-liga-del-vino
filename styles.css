@@ -116,3 +116,8 @@ tr.nofig td{color:var(--bad);background:var(--bad-soft)}
 .desg div{font-size:12px;color:var(--muted)}
 .best{color:var(--ok)}
 tr.selrow td{background:var(--accent-soft)}
+
+.gridIng{grid-template-columns:minmax(0,1fr) 330px}
+@media (max-width:980px){.gridIng{grid-template-columns:1fr}}
+.row>span,.row>b{min-width:0}
+td .link{white-space:nowrap}
