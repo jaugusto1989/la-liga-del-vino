@@ -29,6 +29,8 @@ const medio = id => (D.medios || []).find(m => m.id === id) || { nombre: '—' }
 const toast = (t, k = 'ok') => { msg = [k, t]; render(); };
 
 /* ---------------- SESIÓN ---------------- */
+// Si la base no responde (por ejemplo, Supabase pausó el proyecto por inactividad), avisa en vez de quedar en «Cargando…»
+const aviso = setTimeout(() => { if (!U) $('#app').innerHTML = `<div class="login panel"><h1>No responde la base de datos</h1><p>El sistema no puede conectarse con Supabase. Lo más común es que el proyecto se haya pausado por falta de uso.</p><p>Entrá a <b>supabase.com</b>, abrí el proyecto y tocá <b>Restore project</b>. En unos minutos volvé a abrir esta página.</p><button class="btn primary" onclick="location.reload()">Reintentar</button></div>`; }, 15000);
 async function iniciar() {
   const { data } = await sb.auth.getSession();
   if (!data.session) return pantallaLogin();
@@ -37,9 +39,11 @@ async function iniciar() {
   } catch (e) { return pantallaLogin('No encontré tu usuario. Probá cerrar sesión y volver a entrar.'); }
   if (!U.activo) return pantallaPendiente();
   await cargar();
+  clearTimeout(aviso);
   render();
 }
 function pantallaLogin(err) {
+  clearTimeout(aviso);
   $('#hdr').hidden = true;
   $('#app').innerHTML = `<form class="login panel" id="flogin">
     <h1>La Liga del Vino</h1>
