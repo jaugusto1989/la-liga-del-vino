@@ -315,12 +315,17 @@ function productos() {
   return `<section class="panel stack"><div class="row"><div style="flex:3"><label for="fp">Buscar</label><input id="fp" placeholder="Nombre o código"></div>
   ${dueno() ? `<button class="btn primary" style="flex:0;white-space:nowrap" data-act="nuevo">+ Producto</button>` : ''}</div>
   <div class="tablewrap"><table id="tprod"><thead><tr><th>Producto</th><th>Código de barras</th>${dueno() ? '<th class="r">Costo</th><th>Perfil</th>' : ''}<th class="r">Venta</th><th class="r">Stock</th>${dueno() ? '<th></th>' : ''}</tr></thead><tbody>
-  ${lista.map(p => `<tr data-txt="${esc((p.nombre + ' ' + (p.codigo_barras || '')).toLowerCase())}"><td>${esc(p.nombre)}</td><td class="num">${esc(p.codigo_barras || '—')}</td>
+  ${lista.map(p => `<tr data-txt="${esc((p.nombre + ' ' + (p.codigo_barras || '')).toLowerCase())}"><td>${esc(p.nombre)}${venceTxt(p.vencimiento)}</td><td class="num">${esc(p.codigo_barras || '—')}</td>
   ${dueno() ? `<td class="r num">${fmt(p.costo_con_iva)}<div class="muted">${p.sumar_iva ? '+IVA' : 'IVA incl.'}</div></td><td>${p.precio_manual != null ? '<span class="pill warn">Precio fijo</span>' : p.perfil ? esc(p.perfil) + ' +' + (+p.perfil_pct) + '%' : '—'}</td>` : ''}
   <td class="r num"><b>${fmt(p.precio)}</b></td>
   <td class="r num">${p.stock} ${p.stock <= p.stock_minimo ? '<span class="pill warn">bajo</span>' : ''}<div class="muted">mín. ${p.stock_minimo}</div></td>
   ${dueno() ? `<td class="r"><button class="link" data-act="editar" data-id="${p.id}">Editar</button></td>` : ''}</tr>`).join('')}
   </tbody></table>${lista.length ? '' : `<div class="empty">Todavía no hay productos.${dueno() ? ' Cargá el primero con «+ Producto».' : ''}</div>`}</div></section>`;
+}
+function venceTxt(v) {
+  if (!v) return '';
+  const d = Math.round((new Date(v + 'T12:00') - new Date()) / 864e5);
+  return `<div><span class="pill ${d < 0 ? 'bad' : d <= 30 ? 'warn' : 'ok'}">${d < 0 ? 'vencido' : 'vence'} ${fecha(v + 'T12:00')}</span></div>`;
 }
 function editar(id) {
   const p = id ? D.productos.find(x => x.id === id) : { id: '', codigo_barras: '', nombre: '', costo: 0, sumar_iva: true, perfil_id: D.perfiles[0]?.id, precio_manual: null, stock: 0, stock_minimo: 0, rubro_id: null };
@@ -328,7 +333,7 @@ function editar(id) {
   <div><label for="e_n">Nombre</label><input id="e_n" value="${esc(p.nombre)}"></div>
   <div class="row"><div><label for="e_cb">Código de barras (del envase)</label><input id="e_cb" class="num" value="${esc(p.codigo_barras || '')}" placeholder="Escaneá el envase"></div>
     <div><label for="e_ru">Rubro</label><select id="e_ru"><option value="">—</option>${D.rubros.map(r => `<option value="${r.id}" ${r.id === p.rubro_id ? 'selected' : ''}>${esc(r.nombre)}</option>`).join('')}</select></div></div>
-  <div class="row"><div><label for="e_st">Stock</label><input id="e_st" class="num" value="${p.stock}"></div><div><label for="e_mi">Avisar con</label><input id="e_mi" class="num" value="${p.stock_minimo}"></div></div>
+  <div class="row"><div><label for="e_st">Stock</label><input id="e_st" class="num" value="${p.stock}"></div><div><label for="e_mi">Avisar con</label><input id="e_mi" class="num" value="${p.stock_minimo}"></div><div><label for="e_ve">Vencimiento (opcional)</label><input id="e_ve" type="date" value="${esc(p.vencimiento || '')}"></div></div>
   <div class="row"><div><label for="e_co">Costo unitario</label><input id="e_co" class="num" value="${+p.costo}"></div><div><label for="e_iv">IVA</label><select id="e_iv"><option value="1" ${p.sumar_iva ? 'selected' : ''}>Sumar ${+D.config.iva_pct}% al costo</option><option value="0" ${!p.sumar_iva ? 'selected' : ''}>El costo ya incluye IVA</option></select></div></div>
   <div class="row"><div><label for="e_pf">Perfil de ganancia</label><select id="e_pf">${D.perfiles.map(f => `<option value="${f.id}" ${f.id === p.perfil_id ? 'selected' : ''}>${esc(f.nombre)} +${+f.porcentaje}%</option>`).join('')}</select></div>
     <div><label for="e_ma">Precio fijo (opcional)</label><input id="e_ma" class="num" value="${p.precio_manual ?? ''}" placeholder="vacío = usa el perfil"></div></div>
@@ -341,7 +346,7 @@ async function guardarProducto(id) {
   const datos = {
     nombre: $('#e_n').value.trim(), codigo_barras: $('#e_cb').value.trim() || null, rubro_id: $('#e_ru').value || null,
     costo: dec($('#e_co').value), sumar_iva: $('#e_iv').value === '1', perfil_id: $('#e_pf').value || null,
-    precio_manual: $('#e_ma').value.trim() === '' ? null : money($('#e_ma').value), stock_minimo: parseInt($('#e_mi').value) || 0
+    precio_manual: $('#e_ma').value.trim() === '' ? null : money($('#e_ma').value), stock_minimo: parseInt($('#e_mi').value) || 0, vencimiento: $('#e_ve').value || null
   };
   if (!datos.nombre) return $('#e_n').focus();
   const stock = parseInt($('#e_st').value) || 0;
@@ -468,6 +473,10 @@ function ajustes() {
   <div class="tablewrap"><table><tbody>${D.usuarios.map(u => `<tr><td>${esc(u.nombre)}${u.id === U.id ? ' <span class="muted">(vos)</span>' : ''}</td>
   <td><select data-usr="rol" data-id="${u.id}" ${u.id === U.id ? 'disabled' : ''} aria-label="Rol"><option value="vendedor" ${u.rol === 'vendedor' ? 'selected' : ''}>Vendedor</option><option value="dueno" ${u.rol === 'dueno' ? 'selected' : ''}>Dueño</option></select></td>
   <td>${u.id === U.id ? '' : `<label class="check"><input type="checkbox" data-usr="activo" data-id="${u.id}" ${u.activo ? 'checked' : ''}> Habilitado</label>`}</td></tr>`).join('')}</tbody></table></div></section>
+  <section class="panel stack"><h2>Rubros</h2>
+  <p class="muted" style="margin:0">Las categorías de los productos. Al borrar uno, sus productos quedan sin rubro.</p>
+  <div class="tablewrap"><table><tbody>${D.rubros.map(r => `<tr><td><input data-rub="${r.id}" value="${esc(r.nombre)}" aria-label="Nombre del rubro"></td><td class="r muted num" style="white-space:nowrap">${D.productos.filter(p => p.rubro_id === r.id).length} prod.</td><td class="r"><button class="link" data-act="rub_del" data-id="${r.id}">Borrar</button></td></tr>`).join('')}</tbody></table></div>
+  <div class="row"><div style="flex:3"><input id="rub_n" placeholder="Nuevo rubro" aria-label="Nuevo rubro"></div><button class="btn" style="flex:none" data-act="rub_add">Agregar</button></div></section>
   <section class="panel stack"><h2>Local y ticket</h2>
   <div><label for="cf_n">Nombre del local</label><input id="cf_n" data-cfgtxt="nombre_local" value="${esc(D.config.nombre_local)}"></div>
   <div><label for="cf_p">Pie del ticket</label><input id="cf_p" data-cfgtxt="pie_ticket" value="${esc(D.config.pie_ticket)}"></div>
@@ -534,6 +543,10 @@ document.addEventListener('click', e => {
       case 'addcli': { const nm = $('#nc').value.trim(); if (!nm) return $('#nc').focus();
         await q(sb.from('clientes').insert({ nombre: nm, telefono: $('#nt').value.trim() || null, limite_credito: dueno() ? money($('#nl').value) : 0 }));
         D.clientes = await q(sb.from('clientes_saldo').select('*').order('nombre')); msg = ['ok', 'Cliente agregado.']; break; }
+      case 'rub_add': { const n = $('#rub_n').value.trim(); if (!n) return $('#rub_n').focus(); await q(sb.from('rubros').insert({ nombre: n })); await cargar(); msg = ['ok', 'Rubro agregado.']; break; }
+      case 'rub_del': { const r = D.rubros.find(x => x.id === id), n = D.productos.filter(p => p.rubro_id === id).length;
+        return dlg(`<h2>¿Borrar el rubro «${esc(r.nombre)}»?</h2><p style="margin:0">${n ? `Sus ${n} productos quedan sin rubro (no se borran).` : 'No tiene productos.'}</p><div class="row"><button class="btn" data-act="cerrardlg">Cancelar</button><button class="btn primary" data-act="rub_del2" data-id="${id}">Borrar</button></div>`); }
+      case 'rub_del2': await q(sb.from('productos').update({ rubro_id: null }).eq('rubro_id', id)); await q(sb.from('rubros').delete().eq('id', id)); $('#dlg').close(); await cargar(); msg = ['ok', 'Rubro borrado.']; break;
       case 'addperf': await q(sb.from('perfiles_ganancia').insert({ nombre: 'Nuevo perfil ' + (D.perfiles.length + 1), porcentaje: 25, redondeo: 100 })); await cargar(); break;
       case 'delperf': await q(sb.from('perfiles_ganancia').delete().eq('id', id)); await cargar(); break;
       default: return;
@@ -565,6 +578,7 @@ document.addEventListener('change', e => {
     else if (t.dataset.perf) { const f = t.dataset.perf, v = f === 'nombre' ? t.value.trim() : dec(t.value); await q(sb.from('perfiles_ganancia').update({ [f]: v }).eq('id', id)); await cargar(); msg = ['ok', 'Perfil actualizado. Los precios se recalcularon.']; }
     else if (t.dataset.med) { await q(sb.from('medios_pago').update({ [t.dataset.med]: dec(t.value) }).eq('id', id)); await cargar(); msg = ['ok', 'Medio de pago actualizado.']; }
     else if (t.dataset.usr) { await q(sb.from('usuarios').update({ [t.dataset.usr]: t.type === 'checkbox' ? t.checked : t.value }).eq('id', id)); await cargar(); msg = ['ok', 'Usuario actualizado.']; }
+    else if (t.dataset.rub) { const n = t.value.trim(); if (!n) return render(); await q(sb.from('rubros').update({ nombre: n }).eq('id', t.dataset.rub)); await cargar(); msg = ['ok', 'Rubro renombrado.']; }
     else if (t.dataset.lim) { await q(sb.from('clientes').update({ limite_credito: money(t.value) }).eq('id', t.dataset.lim)); D.clientes = await q(sb.from('clientes_saldo').select('*').order('nombre')); msg = ['ok', 'Límite actualizado.']; }
     else return;
     render();
