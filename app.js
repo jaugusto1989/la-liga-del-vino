@@ -310,17 +310,33 @@ function calcPrecio(costo, sumarIva, perfilId, manual) {
   const cf = costo * (sumarIva ? 1 + D.config.iva_pct / 100 : 1), g = perfil(perfilId);
   return g ? Math.ceil(cf * (1 + g.porcentaje / 100) / g.redondeo) * g.redondeo : cf;
 }
+let fpTxt = '', etq = { on: false, cant: {}, tam: '25' };
+const totEtq = () => Object.values(etq.cant).reduce((s, n) => s + (parseInt(n) || 0), 0);
 function productos() {
   const lista = dueno() ? D.productos : D.catalogo;
-  return `<section class="panel stack"><div class="row"><div style="flex:3"><label for="fp">Buscar</label><input id="fp" placeholder="Nombre o código"></div>
-  ${dueno() ? `<button class="btn primary" style="flex:0;white-space:nowrap" data-act="nuevo">+ Producto</button>` : ''}</div>
-  <div class="tablewrap"><table id="tprod"><thead><tr><th>Producto</th><th>Código de barras</th>${dueno() ? '<th class="r">Costo</th><th>Perfil</th>' : ''}<th class="r">Venta</th><th class="r">Stock</th>${dueno() ? '<th></th>' : ''}</tr></thead><tbody>
-  ${lista.map(p => `<tr data-txt="${esc((p.nombre + ' ' + (p.codigo_barras || '')).toLowerCase())}"><td>${esc(p.nombre)}${venceTxt(p.vencimiento)}</td><td class="num">${esc(p.codigo_barras || '—')}</td>
+  const oculto = p => fpTxt && !(p.nombre + ' ' + (p.codigo_barras || '')).toLowerCase().includes(fpTxt);
+  return `<section class="panel stack"><div class="row"><div style="flex:3"><label for="fp">Buscar</label><input id="fp" placeholder="Nombre o código" value="${esc(fpTxt)}"></div>
+  <button class="btn${etq.on ? ' primary' : ''}" style="flex:none;white-space:nowrap" data-act="etq_on">${etq.on ? 'Cerrar etiquetas' : 'Etiquetas'}</button>
+  ${dueno() ? `<button class="btn primary" style="flex:none;white-space:nowrap" data-act="nuevo">+ Producto</button>` : ''}</div>
+  ${etq.on ? `<div class="msg ok row" style="align-items:center;gap:8px 12px">
+    <span style="flex:3;min-width:200px">Poné cuántas etiquetas querés de cada producto y tocá <b>Imprimir</b>. Se arman en hojas A4 con líneas de corte.</span>
+    <select id="etq_tam" style="flex:none;width:auto" aria-label="Tamaño"><option value="25" ${etq.tam === '25' ? 'selected' : ''}>6 × 2,5 cm (33 por hoja)</option><option value="30" ${etq.tam === '30' ? 'selected' : ''}>6 × 3 cm (27 por hoja)</option></select>
+    <button class="link" style="flex:none" data-act="etq_uno">1 a los que se ven</button><button class="link" style="flex:none" data-act="etq_cero">Limpiar</button>
+    <button class="btn primary" style="flex:none;white-space:nowrap" data-act="etq_print" id="etq_btn">Imprimir ${totEtq()} etiquetas</button></div>` : ''}
+  <div class="tablewrap"><table id="tprod"><thead><tr>${etq.on ? '<th>Etiquetas</th>' : ''}<th>Producto</th><th>Código de barras</th>${dueno() ? '<th class="r">Costo</th><th>Perfil</th>' : ''}<th class="r">Venta</th><th class="r">Stock</th>${dueno() ? '<th></th>' : ''}</tr></thead><tbody>
+  ${lista.map(p => `<tr data-id="${p.id}" data-txt="${esc((p.nombre + ' ' + (p.codigo_barras || '')).toLowerCase())}"${oculto(p) ? ' hidden' : ''}>
+  ${etq.on ? `<td><input class="num" style="width:64px" data-etq="${p.id}" value="${etq.cant[p.id] || ''}" placeholder="0" inputmode="numeric" aria-label="Cantidad de etiquetas"></td>` : ''}
+  <td>${esc(p.nombre)}${venceTxt(p.vencimiento)}</td><td class="num">${esc(p.codigo_barras || '—')}</td>
   ${dueno() ? `<td class="r num">${fmt(p.costo_con_iva)}<div class="muted">${p.sumar_iva ? '+IVA' : 'IVA incl.'}</div></td><td>${p.precio_manual != null ? '<span class="pill warn">Precio fijo</span>' : p.perfil ? esc(p.perfil) + ' +' + (+p.perfil_pct) + '%' : '—'}</td>` : ''}
   <td class="r num"><b>${fmt(p.precio)}</b></td>
   <td class="r num">${p.stock} ${p.stock <= p.stock_minimo ? '<span class="pill warn">bajo</span>' : ''}<div class="muted">mín. ${p.stock_minimo}</div></td>
   ${dueno() ? `<td class="r"><button class="link" data-act="editar" data-id="${p.id}">Editar</button></td>` : ''}</tr>`).join('')}
   </tbody></table>${lista.length ? '' : `<div class="empty">Todavía no hay productos.${dueno() ? ' Cargá el primero con «+ Producto».' : ''}</div>`}</div></section>`;
+}
+function etiquetasHTML() {
+  const lista = dueno() ? D.productos : D.catalogo, hoy = new Date().toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' });
+  const una = p => `<div class="etq"><div class="etq-n">${esc(p.nombre)}</div><div class="etq-b"><div class="etq-i"><img src="logo.png" alt=""><span>act. ${hoy}</span></div><div class="etq-p">${fmt(p.precio)}</div></div></div>`;
+  return `<div class="hoja-etq h${etq.tam}">${lista.flatMap(p => Array(parseInt(etq.cant[p.id]) || 0).fill(p)).map(una).join('')}</div>`;
 }
 function venceTxt(v) {
   if (!v) return '';
@@ -508,6 +524,13 @@ document.addEventListener('click', e => {
       case 'delpago': pagos.splice(+t.dataset.i, 1); break;
       case 'cobrar': return cobrar();
       case 'cerrardlg': $('#dlg').close(); break;
+      case 'etq_on': etq.on = !etq.on; break;
+      case 'etq_uno': document.querySelectorAll('#tprod tbody tr:not([hidden])').forEach(r => { if (!(parseInt(etq.cant[r.dataset.id]) > 0)) etq.cant[r.dataset.id] = 1; }); break;
+      case 'etq_cero': etq.cant = {}; break;
+      case 'etq_print': { if (!totEtq()) throw new Error('Poné cuántas etiquetas querés de al menos un producto.');
+        const pr = $('#print'); pr.classList.add('etqs'); pr.innerHTML = etiquetasHTML();
+        await Promise.all([...pr.querySelectorAll('img')].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
+        window.print(); pr.classList.remove('etqs'); pr.innerHTML = ''; return; }
       case 'imprimir': $('#print').innerHTML = ticketHTML(lastTicket); window.print(); return;
       case 'vert': return ticket(ventaTicket(D.ventas.find(v => v.id === id)));
       case 'anular': { const v = D.ventas.find(v => v.id === id);
@@ -561,7 +584,8 @@ document.addEventListener('input', e => {
   if (t.dataset.pago === 'monto') { pagos[+t.dataset.i].monto = t.value; return; }
   if (t.id === 'motivo') { motivo = t.value; return; }
   if (t.dataset.ce) { ce[t.dataset.ce] = t.value; return; }
-  if (t.id === 'fp') { const v = t.value.toLowerCase(); document.querySelectorAll('#tprod tbody tr').forEach(r => r.hidden = !r.dataset.txt.includes(v)); }
+  if (t.id === 'fp') { const v = fpTxt = t.value.toLowerCase(); document.querySelectorAll('#tprod tbody tr').forEach(r => r.hidden = !r.dataset.txt.includes(v)); }
+  if (t.dataset.etq) { etq.cant[t.dataset.etq] = t.value; const b = $('#etq_btn'); if (b) b.textContent = `Imprimir ${totEtq()} etiquetas`; }
 });
 document.addEventListener('change', e => {
   const t = e.target, id = t.dataset.id;
@@ -569,6 +593,7 @@ document.addEventListener('change', e => {
   if (t.dataset.pago === 'monto') return render();
   if (t.id === 'cli') { cliente = t.value; return; }
   if (t.id === 'dt') { desc.t = t.value; return render(); }
+  if (t.id === 'etq_tam') { etq.tam = t.value; return; }
   if (t.id === 'bonif') { bonif = t.checked; return render(); }
   if (t.dataset.ci) { ce.items[+t.dataset.i][t.dataset.ci] = t.value; return drawCombo(); }
   if (t.dataset.ce === 'precio') return drawCombo();
