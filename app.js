@@ -310,12 +310,18 @@ function calcPrecio(costo, sumarIva, perfilId, manual) {
   const cf = costo * (sumarIva ? 1 + D.config.iva_pct / 100 : 1), g = perfil(perfilId);
   return g ? Math.ceil(cf * (1 + g.porcentaje / 100) / g.redondeo) * g.redondeo : cf;
 }
-let fpTxt = '', etq = { on: false, cant: {}, tam: '25' };
+let fpTxt = '', etq = { on: false, cant: {}, tam: '25' }, pfil = { rubro: '', orden: 'nombre' };
+const rubroDe = p => p.rubro_id ? (D.rubros || []).find(r => r.id === p.rubro_id)?.nombre || '' : p.rubro || '';
 const totEtq = () => Object.values(etq.cant).reduce((s, n) => s + (parseInt(n) || 0), 0);
 function productos() {
-  const lista = dueno() ? D.productos : D.catalogo;
+  const todos = dueno() ? D.productos : D.catalogo;
+  const rubros = [...new Set(todos.map(rubroDe).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const ord = { nombre: (a, b) => a.nombre.localeCompare(b.nombre), pdesc: (a, b) => b.precio - a.precio, pasc: (a, b) => a.precio - b.precio, sasc: (a, b) => a.stock - b.stock };
+  const lista = todos.filter(p => !pfil.rubro || (pfil.rubro === '_sin' ? !rubroDe(p) : rubroDe(p) === pfil.rubro)).sort(ord[pfil.orden]);
   const oculto = p => fpTxt && !(p.nombre + ' ' + (p.codigo_barras || '')).toLowerCase().includes(fpTxt);
   return `<section class="panel stack"><div class="row"><div style="flex:3"><label for="fp">Buscar</label><input id="fp" placeholder="Nombre o código" value="${esc(fpTxt)}"></div>
+  <div style="flex:1.2"><label for="pf_r">Rubro</label><select id="pf_r"><option value="">Todos</option>${rubros.map(r => `<option ${pfil.rubro === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}<option value="_sin" ${pfil.rubro === '_sin' ? 'selected' : ''}>Sin rubro</option></select></div>
+  <div style="flex:1.2"><label for="pf_o">Ordenar</label><select id="pf_o">${[['nombre', 'Por nombre'], ['pdesc', 'Más caros primero'], ['pasc', 'Más baratos primero'], ['sasc', 'Menos stock primero']].map(([k, t]) => `<option value="${k}" ${pfil.orden === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
   <button class="btn${etq.on ? ' primary' : ''}" style="flex:none;white-space:nowrap" data-act="etq_on">${etq.on ? 'Cerrar etiquetas' : 'Etiquetas'}</button>
   ${dueno() ? `<button class="btn primary" style="flex:none;white-space:nowrap" data-act="nuevo">+ Producto</button>` : ''}</div>
   ${etq.on ? `<div class="msg ok row" style="align-items:center;gap:8px 12px">
@@ -331,7 +337,7 @@ function productos() {
   <td class="r num"><b>${fmt(p.precio)}</b></td>
   <td class="r num">${p.stock} ${p.stock <= p.stock_minimo ? '<span class="pill warn">bajo</span>' : ''}<div class="muted">mín. ${p.stock_minimo}</div></td>
   ${dueno() ? `<td class="r"><button class="link" data-act="editar" data-id="${p.id}">Editar</button></td>` : ''}</tr>`).join('')}
-  </tbody></table>${lista.length ? '' : `<div class="empty">Todavía no hay productos.${dueno() ? ' Cargá el primero con «+ Producto».' : ''}</div>`}</div></section>`;
+  </tbody></table>${lista.length ? '' : pfil.rubro ? '<div class="empty">No hay productos en ese rubro.</div>' : `<div class="empty">Todavía no hay productos.${dueno() ? ' Cargá el primero con «+ Producto».' : ''}</div>`}</div></section>`;
 }
 function etiquetasHTML() {
   const lista = dueno() ? D.productos : D.catalogo, hoy = new Date().toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' });
@@ -594,6 +600,7 @@ document.addEventListener('change', e => {
   if (t.id === 'cli') { cliente = t.value; return; }
   if (t.id === 'dt') { desc.t = t.value; return render(); }
   if (t.id === 'etq_tam') { etq.tam = t.value; return; }
+  if (t.id === 'pf_r' || t.id === 'pf_o') { pfil[t.id === 'pf_r' ? 'rubro' : 'orden'] = t.value; return render(); }
   if (t.id === 'bonif') { bonif = t.checked; return render(); }
   if (t.dataset.ci) { ce.items[+t.dataset.i][t.dataset.ci] = t.value; return drawCombo(); }
   if (t.dataset.ce === 'precio') return drawCombo();
