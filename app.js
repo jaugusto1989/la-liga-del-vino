@@ -324,6 +324,11 @@ function productos() {
   <div style="flex:1.2"><label for="pf_o">Ordenar</label><select id="pf_o">${[['nombre', 'Por nombre'], ['pdesc', 'Más caros primero'], ['pasc', 'Más baratos primero'], ['sasc', 'Menos stock primero']].map(([k, t]) => `<option value="${k}" ${pfil.orden === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
   <button class="btn${etq.on ? ' primary' : ''}" style="flex:none;white-space:nowrap" data-act="etq_on">${etq.on ? 'Cerrar etiquetas' : 'Etiquetas'}</button>
   ${dueno() ? `<button class="btn primary" style="flex:none;white-space:nowrap" data-act="nuevo">+ Producto</button>` : ''}</div>
+  ${dueno() && lista.length ? (() => { const v = lista.filter(p => !oculto(p) && p.stock > 0), u = v.reduce((a, p) => a + p.stock, 0),
+      inv = v.reduce((a, p) => a + p.stock * (+p.costo_con_iva || 0), 0), vta = v.reduce((a, p) => a + p.stock * (+p.precio || 0), 0);
+    return `<div class="kpis" style="margin:0"><div class="kpi"><span>Unidades en stock${pfil.rubro && pfil.rubro !== '_sin' ? ' · ' + esc(pfil.rubro) : ''}</span><b>${u.toLocaleString('es-AR')}</b></div>
+      <div class="kpi"><span>Inversión (a costo)</span><b>${fmt(inv)}</b></div><div class="kpi"><span>Valor a precio de venta</span><b>${fmt(vta)}</b></div>
+      <div class="kpi"><span>Ganancia posible</span><b>${fmt(vta - inv)}</b></div></div>`; })() : ''}
   ${etq.on ? `<div class="msg ok row" style="align-items:center;gap:8px 12px">
     <span style="flex:3;min-width:200px">Poné cuántas etiquetas querés de cada producto y tocá <b>Imprimir</b>. Se arman en hojas A4 con líneas de corte.</span>
     <select id="etq_tam" style="flex:none;width:auto" aria-label="Tamaño"><option value="25" ${etq.tam === '25' ? 'selected' : ''}>6 × 2,5 cm (33 por hoja)</option><option value="30" ${etq.tam === '30' ? 'selected' : ''}>6 × 3 cm (27 por hoja)</option></select>
@@ -590,7 +595,7 @@ document.addEventListener('input', e => {
   if (t.dataset.pago === 'monto') { pagos[+t.dataset.i].monto = t.value; return; }
   if (t.id === 'motivo') { motivo = t.value; return; }
   if (t.dataset.ce) { ce[t.dataset.ce] = t.value; return; }
-  if (t.id === 'fp') { const v = fpTxt = t.value.toLowerCase(); document.querySelectorAll('#tprod tbody tr').forEach(r => r.hidden = !r.dataset.txt.includes(v)); }
+  if (t.id === 'fp') { fpTxt = t.value.toLowerCase(); clearTimeout(window._fpT); window._fpT = setTimeout(() => { const pos = t.selectionStart; render(); const i = $('#fp'); i.focus(); i.setSelectionRange(pos, pos); }, 250); }
   if (t.dataset.etq) { etq.cant[t.dataset.etq] = t.value; const b = $('#etq_btn'); if (b) b.textContent = `Imprimir ${totEtq()} etiquetas`; }
 });
 document.addEventListener('change', e => {
