@@ -114,8 +114,9 @@ footer{color:var(--muted);font-size:12px;padding-block:0 30px;text-align:center}
   #print .etq-i img{height:5mm;width:auto;align-self:flex-start}
   #print .h30 .etq-i img{height:6mm}
   #print .etq-i span{font:6pt "IBM Plex Sans",Arial,sans-serif;color:#444}
-  #print .etq-p{font:800 19pt/1 "Bricolage Grotesque",Arial,sans-serif;letter-spacing:-.02em;white-space:nowrap}
-  #print .h30 .etq-p{font-size:22pt}
+  #print .etq-p{font:800 25pt/1 "Bricolage Grotesque",Arial,sans-serif;letter-spacing:-.02em;white-space:nowrap}
+  #print .h30 .etq-p{font-size:29pt}
+  #print .etq-p.largo{font-size:21pt}#print .h30 .etq-p.largo{font-size:24pt}
 }
 
 
