@@ -109,6 +109,8 @@ footer{color:var(--muted);font-size:12px;padding-block:0 30px;text-align:center}
   #print .h15{grid-template-columns:repeat(2,70mm);width:140mm;margin:0 auto}
   #print .h15 .etq{height:15mm;flex-direction:row;align-items:center;gap:2mm;padding:1mm 2.5mm}
   #print .h15 .etq-n{flex:1;font-size:10pt;line-height:1.1}
+  #print .etq-n.s2{font-size:10pt}#print .etq-n.s3{font-size:9pt;-webkit-line-clamp:3}
+  #print .h15 .etq-n.s2{font-size:8.5pt}#print .h15 .etq-n.s3{font-size:7.5pt;-webkit-line-clamp:3}
   #print .h15 .etq-p{font-size:20pt}#print .h15 .etq-p.largo{font-size:17pt}#print .h30 .etq{height:30mm}
   #print .etq{box-sizing:border-box;border:.15mm dashed #c4c4c4;padding:2mm 2.5mm;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;break-inside:avoid}
   #print .etq-n{font:600 11.5pt/1.12 "IBM Plex Sans",Arial,sans-serif;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}

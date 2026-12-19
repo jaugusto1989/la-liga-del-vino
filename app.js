@@ -341,7 +341,9 @@ function productos() {
 }
 function etiquetasHTML() {
   const lista = dueno() ? D.productos : D.catalogo, hoy = new Date().toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' });
-  const una = etq.tam === '15' ? p => `<div class="etq"><div class="etq-n">${esc(p.nombre)}</div><div class="etq-p${fmt(p.precio).length > 7 ? ' largo' : ''}">${fmt(p.precio)}</div></div>` : p => `<div class="etq"><div class="etq-n">${esc(p.nombre)}</div><div class="etq-b"><div class="etq-i"><img src="logo.png" alt=""><span>act. ${hoy}</span></div><div class="etq-p${fmt(p.precio).length > 7 ? ' largo' : ''}">${fmt(p.precio)}</div></div></div>`;
+  // achica la letra del nombre según el largo, para que entre completo
+  const tn = n => { const L = n.length, [a, b] = etq.tam === '15' ? [34, 42] : [48, 60]; return L <= a ? '' : L <= b ? ' s2' : ' s3'; };
+  const una = etq.tam === '15' ? p => `<div class="etq"><div class="etq-n${tn(p.nombre)}">${esc(p.nombre)}</div><div class="etq-p${fmt(p.precio).length > 7 ? ' largo' : ''}">${fmt(p.precio)}</div></div>` : p => `<div class="etq"><div class="etq-n${tn(p.nombre)}">${esc(p.nombre)}</div><div class="etq-b"><div class="etq-i"><img src="logo.png" alt=""><span>act. ${hoy}</span></div><div class="etq-p${fmt(p.precio).length > 7 ? ' largo' : ''}">${fmt(p.precio)}</div></div></div>`;
   return `<div class="hoja-etq h${etq.tam}">${lista.flatMap(p => Array(parseInt(etq.cant[p.id]) || 0).fill(p)).map(una).join('')}</div>`;
 }
 function venceTxt(v) {
