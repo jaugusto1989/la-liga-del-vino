@@ -96,7 +96,7 @@ footer{color:var(--muted);font-size:12px;padding-block:0 30px;text-align:center}
   html,body{height:auto!important;min-height:0!important;overflow:visible!important;width:auto!important}
   body{background:#fff!important;padding:0!important;margin:0!important}
   body>*:not(#print){display:none!important}
-  #print{display:block;width:100%;box-sizing:border-box;padding:2mm 3mm;font:11px/1.35 "Roboto Mono",monospace;color:#000}
+  #print{display:block;width:100%;box-sizing:border-box;padding:2mm 6mm 2mm 3mm;font:11px/1.35 "Roboto Mono",monospace;color:#000}
   #print *{break-inside:avoid}
   #print .tlogo{width:70%;max-width:none;margin:0 auto 4mm}
   #print .c{text-align:center}#print hr{border:0;border-top:1px dashed #000;margin:2mm 0}
