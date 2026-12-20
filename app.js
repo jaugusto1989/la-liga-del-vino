@@ -22,7 +22,7 @@ function traducir(m) {
 async function q(p) { const { data, error } = await p; if (error) throw new Error(traducir(error.message)); return data; }
 
 let U = null, D = {}, tab = 'vender', msg = null, busy = false;
-let cart = [], pagos = [], cliente = '', qtxt = '', desc = { t: '%', v: '' }, bonif = false, motivo = '';
+let cart = [], pagos = [], cliente = '', qtxt = '', desc = { t: '%', v: '' }, bonif = false, retiro = false, motivo = '';
 let ce = null, lastTicket = null;
 const dueno = () => U && U.rol === 'dueno';
 const medio = id => (D.medios || []).find(m => m.id === id) || { nombre: '—' };
@@ -136,7 +136,7 @@ function demanda(cs) {
 }
 const subtotal = () => cart.reduce((s, l) => s + precioL(l) * l.q, 0);
 function descuento() { const sub = subtotal(), v = dec(desc.v); return Math.max(0, Math.min(sub, Math.round(desc.t === '%' ? sub * v / 100 : money(desc.v)))); }
-const totalCart = () => bonif ? 0 : subtotal() - descuento();
+const totalCart = () => bonif || retiro ? 0 : subtotal() - descuento();
 function buscar(t) {
   t = t.toLowerCase();
   return [...D.promos.filter(c => c.nombre.toLowerCase().includes(t)).map(c => ({ k: 'c', id: c.id, n: c.nombre, pr: c.precio, st: c.disponibles })),
@@ -150,7 +150,7 @@ function agregar(k, id) {
   cart = nc; msg = null; qtxt = '';
 }
 function vender() {
-  const sub = subtotal(), dsc = bonif ? 0 : descuento(), tot = totalCart();
+  const sub = subtotal(), dsc = bonif || retiro ? 0 : descuento(), tot = totalCart();
   const sug = qtxt && !/^\d{6,}$/.test(qtxt) ? buscar(qtxt).slice(0, 8) : [];
   if (!pagos.length) pagos = [{ m: D.medios[0]?.id, monto: '' }];
   const pagado = pagos.reduce((s, x) => s + money(x.monto), 0), resta = tot - pagado;
@@ -170,9 +170,12 @@ function vender() {
   <aside class="panel stack">
     <div class="sumline"><span>Subtotal</span><span class="num">${fmt(sub)}</span></div>
     ${dsc ? `<div class="sumline good"><span>Descuento${desc.t === '%' ? ' ' + esc(desc.v) + '%' : ''}</span><span class="num">−${fmt(dsc)}</span></div>` : ''}
-    <div class="total"><span>${bonif ? 'Bonificado' : 'Total'}</span><b class="num">${fmt(tot)}</b></div>
-    <label class="check"><input type="checkbox" id="bonif" ${bonif ? 'checked' : ''}> Bonificar esta venta (regalo o atención)</label>
-    ${bonif ? `<div><label for="motivo">Motivo o a quién fue</label><input id="motivo" value="${esc(motivo)}" placeholder="Ej.: regalo de cumpleaños para Juan"></div>
+    <div class="total"><span>${retiro ? 'Retiro' : bonif ? 'Bonificado' : 'Total'}</span><b class="num">${fmt(tot)}</b></div>
+    ${retiro ? '' : `<label class="check"><input type="checkbox" id="bonif" ${bonif ? 'checked' : ''}> Bonificar esta venta (regalo o atención)</label>`}
+    ${dueno() && !bonif ? `<label class="check"><input type="checkbox" id="retiro" ${retiro ? 'checked' : ''}> Retiro de mercadería (uso propio)</label>` : ''}
+    ${retiro ? `<div><label for="motivo">Detalle (opcional)</label><input id="motivo" value="${esc(motivo)}" placeholder="Ej.: para la casa"></div>
+    <p class="muted" style="margin:0">Descuenta el stock y nada más: no pasa por la caja ni genera ticket.</p>
+    <button class="btn primary big" data-act="retirar" ${cart.length && !busy ? '' : 'disabled'}>${busy ? 'Registrando…' : 'Registrar retiro'}</button>` : bonif ? `<div><label for="motivo">Motivo o a quién fue</label><input id="motivo" value="${esc(motivo)}" placeholder="Ej.: regalo de cumpleaños para Juan"></div>
     <p class="muted" style="margin:0">Descuenta el stock y registra el costo de la mercadería. No entra plata a la caja.</p>
     <button class="btn primary big" data-act="cobrar" ${cart.length && !busy ? '' : 'disabled'}>${busy ? 'Registrando…' : 'Registrar bonificación'}</button>` : `
     <div><label for="dv">Descuento</label><div class="row" style="flex-wrap:nowrap"><select id="dt" style="flex:0;min-width:64px" aria-label="Tipo de descuento"><option value="%" ${desc.t === '%' ? 'selected' : ''}>%</option><option value="$" ${desc.t === '$' ? 'selected' : ''}>$</option></select><input id="dv" class="num" inputmode="decimal" value="${esc(desc.v)}" placeholder="0" style="min-width:60px">${[10, 15].map(x => `<button class="btn" style="flex:none;min-width:0;padding:8px 10px" data-act="dq" data-v="${x}">${x}%</button>`).join('')}</div></div>
@@ -184,8 +187,26 @@ function vender() {
     ${usaCC ? `<div><label for="cli">Cliente de cuenta corriente</label><select id="cli"><option value="">Elegí un cliente</option>${D.clientes.map(c => `<option value="${c.id}" ${c.id === cliente ? 'selected' : ''}>${esc(c.nombre)} · debe ${fmt(c.saldo)}</option>`).join('')}</select></div>` : ''}
     <div class="muted num">${pagado === 0 ? 'Si dejás el monto vacío, se cobra todo con ese medio.' : resta > 0 ? `Falta cobrar ${fmt(resta)}` : resta < 0 ? `Vuelto: ${fmt(-resta)}` : 'Pago completo'}</div>
     <button class="btn primary big" data-act="cobrar" ${cart.length && !busy ? '' : 'disabled'}>${busy ? 'Registrando…' : 'Cobrar ' + fmt(tot)}</button>`}
-    ${!D.caja ? `<div class="msg bad">La caja está cerrada. Abrila en «Caja del día» para poder vender.</div>` : ''}
+    ${!D.caja && !retiro ? `<div class="msg bad">La caja está cerrada. Abrila en «Caja del día» para poder vender.</div>` : ''}
   </aside></div>`;
+}
+async function retirar() {
+  if (busy || !cart.length) return;
+  const q2 = new Map();
+  cart.forEach(l => l.k === 'c' ? promo(l.id).items.forEach(i => q2.set(i.producto_id, (q2.get(i.producto_id) || 0) + i.cantidad * l.q)) : q2.set(l.id, (q2.get(l.id) || 0) + l.q));
+  const nota = 'Retiro uso propio' + (motivo.trim() ? ': ' + motivo.trim() : '');
+  busy = true; render();
+  try {
+    for (const [id, n] of q2) {
+      const act = (await q(sb.from('productos').select('stock').eq('id', id)))[0];
+      await q(sb.from('productos').update({ stock: (act ? act.stock : 0) - n }).eq('id', id));
+      await q(sb.from('stock_movimientos').insert({ producto_id: id, tipo: 'ajuste', cantidad: -n, usuario_id: U.id, nota }));
+    }
+    const u = [...q2.values()].reduce((a, b) => a + b, 0);
+    cart = []; retiro = false; motivo = '';
+    msg = ['ok', `Retiro registrado: ${u} ${u === 1 ? 'unidad' : 'unidades'} descontadas del stock.`];
+    await cargar(); busy = false; render();
+  } catch (e) { busy = false; await cargar().catch(() => {}); toast(e.message, 'bad'); }
 }
 async function cobrar() {
   if (busy) return;
@@ -543,6 +564,7 @@ document.addEventListener('click', e => {
       case 'addpago': pagos.push({ m: (D.medios[1] || D.medios[0]).id, monto: '' }); break;
       case 'delpago': pagos.splice(+t.dataset.i, 1); break;
       case 'cobrar': return cobrar();
+      case 'retirar': return retirar();
       case 'cerrardlg': $('#dlg').close(); break;
       case 'etq_on': etq.on = !etq.on; break;
       case 'etq_uno': document.querySelectorAll('#tprod tbody tr:not([hidden]), #tpromo tbody tr').forEach(r => { if (!(parseInt(etq.cant[r.dataset.id]) > 0)) etq.cant[r.dataset.id] = 1; }); break;
@@ -616,6 +638,7 @@ document.addEventListener('change', e => {
   if (t.id === 'etq_tam') { etq.tam = t.value; return; }
   if (t.id === 'pf_r' || t.id === 'pf_o') { pfil[t.id === 'pf_r' ? 'rubro' : 'orden'] = t.value; return render(); }
   if (t.id === 'bonif') { bonif = t.checked; return render(); }
+  if (t.id === 'retiro') { retiro = t.checked; return render(); }
   if (t.dataset.ci) { ce.items[+t.dataset.i][t.dataset.ci] = t.value; return drawCombo(); }
   if (t.dataset.ce === 'precio') return drawCombo();
   run(async () => {
