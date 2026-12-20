@@ -79,6 +79,7 @@ dialog::backdrop{background:rgb(0 0 0 / .45)}
 .tlogo{width:70%;max-width:220px;height:auto;display:block;margin:0 auto 10px}
 .ticket .c{text-align:center}.ticket hr{border:0;border-top:1px dashed #999}
 .ticket .l{display:flex;justify-content:space-between;gap:8px}
+.tn{display:flex;gap:1ch;white-space:nowrap}.tn span:first-child{overflow:hidden;text-overflow:ellipsis;min-width:0}.tn span+span{flex:none}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
 .kpi{background:var(--bg);border-radius:10px;padding:10px 12px}
 .kpi span{display:block;font-size:12px;color:var(--muted)}
@@ -96,7 +97,7 @@ footer{color:var(--muted);font-size:12px;padding-block:0 30px;text-align:center}
   html,body{height:auto!important;min-height:0!important;overflow:visible!important;width:auto!important}
   body{background:#fff!important;padding:0!important;margin:0!important}
   body>*:not(#print){display:none!important}
-  #print{display:block;width:100%;box-sizing:border-box;padding:2mm 6mm 2mm 3mm;font:11px/1.35 "Roboto Mono",monospace;color:#000}
+  #print{display:block;width:100%;box-sizing:border-box;padding:2mm 4.5mm 2mm 3mm;font:11px/1.35 "Roboto Mono",monospace;color:#000}
   #print *{break-inside:avoid}
   #print .tlogo{width:70%;max-width:none;margin:0 auto 4mm}
   #print .c{text-align:center}#print hr{border:0;border-top:1px dashed #000;margin:2mm 0}

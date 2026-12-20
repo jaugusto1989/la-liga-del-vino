@@ -220,9 +220,14 @@ async function cobrar() {
     busy = false; render(); ticket(lastTicket);
   } catch (e) { busy = false; await cargar().catch(() => {}); toast(e.message, 'bad'); }
 }
+function tkNom(n) {
+  let t = String(n || '').replace(/\s+/g, ' ').trim(), m = t.match(/\s+(?:x\s*)?(\d+[.,]?\d*\s*(?:ml|cc|cl|lts?|l|kg|g)|x\s*\d+)$/i), tam = '';
+  if (m) { tam = m[1].replace(/^x\s*/i, 'x'); t = t.slice(0, m.index); }
+  return `<div class="tn"><span>${esc(t)}</span>${tam ? `<span>${esc(tam)}</span>` : ''}</div>`;
+}
 function ticketHTML(v) {
   return `<div class="c"><img src="logo.png" alt="${esc(D.config.nombre_local)}" class="tlogo">${fecha(v.fecha)} ${hora(v.fecha)} · #${v.numero}</div><hr>
-  ${v.items.map(i => `<div>${esc(i.n)}</div><div class="l"><span>${i.q} x ${fmt(i.pu)}</span><span>${fmt(i.q * i.pu)}</span></div>`).join('')}<hr>
+  ${v.items.map(i => `${tkNom(i.n)}<div class="l"><span>${i.q} x ${fmt(i.pu)}</span><span>${fmt(i.q * i.pu)}</span></div>`).join('')}<hr>
   ${+v.descuento ? `<div class="l"><span>Subtotal</span><span>${fmt(v.subtotal)}</span></div><div class="l"><span>Descuento</span><span>-${fmt(v.descuento)}</span></div>` : ''}
   <div class="l"><b>TOTAL</b><b>${fmt(v.total)}</b></div>
   ${v.anulada ? '<div class="c"><b>*** ANULADO ***</b></div>' : ''}${v.bonificada ? '<div>BONIFICADO</div>' : ''}
