@@ -338,17 +338,18 @@ function productos() {
 function etqBar() {
   return `<div class="msg ok row" style="align-items:center;gap:8px 12px">
     <span style="flex:3;min-width:200px">Poné cuántas etiquetas querés de cada producto o promoción y tocá <b>Imprimir</b>. Se arman en hojas A4 con líneas de corte.</span>
-    <select id="etq_tam" style="flex:none;width:auto" aria-label="Tamaño"><option value="25" ${etq.tam === '25' ? 'selected' : ''}>6 × 2,5 cm · con logo (33 por hoja)</option><option value="15" ${etq.tam === '15' ? 'selected' : ''}>7 × 1,5 cm · nombre y precio (36 por hoja)</option></select>
+    <select id="etq_tam" style="flex:none;width:auto" aria-label="Tamaño"><option value="25" ${etq.tam === '25' ? 'selected' : ''}>6 × 2,5 cm · con logo (33 por hoja)</option><option value="15" ${etq.tam === '15' ? 'selected' : ''}>7 × 1,5 cm · nombre y precio (36 por hoja)</option><option value="80" ${etq.tam === '80' ? 'selected' : ''}>6 × 8 cm · grande (9 por hoja)</option></select>
     <button class="link" style="flex:none" data-act="etq_uno">1 a los que se ven</button><button class="link" style="flex:none" data-act="etq_cero">Limpiar</button>
     <button class="btn primary" style="flex:none;white-space:nowrap" data-act="etq_print" id="etq_btn">Imprimir ${totEtq()} etiquetas</button></div>`;
 }
 function etiquetasHTML() {
   const lista = dueno() ? D.productos : D.catalogo, hoy = new Date().toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' });
   // achica la letra del nombre según el largo, para que entre completo
-  const tn = n => { const L = n.length, [a, b] = etq.tam === '15' ? [34, 42] : [48, 60]; return L <= a ? '' : L <= b ? ' s2' : ' s3'; };
+  const tn = n => { const L = n.length, [a, b] = etq.tam === '15' ? [34, 42] : etq.tam === '80' ? [40, 70] : [48, 60]; return L <= a ? '' : L <= b ? ' s2' : ' s3'; };
   const items = [...lista.map(p => ({ ...p, k: p.id })), ...(D.promos || []).map(c => ({ nombre: c.nombre, precio: c.precio, k: 'c:' + c.id, promo: true }))];
   const nom = p => (p.promo ? '<b class="etq-promo">PROMO</b> ' : '') + esc(p.nombre);
-  const una = etq.tam === '15' ? p => `<div class="etq"><div class="etq-n${tn(p.nombre)}">${nom(p)}</div><div class="etq-p${fmt(p.precio).length > 7 ? ' largo' : ''}">${fmt(p.precio)}</div></div>` : p => `<div class="etq"><div class="etq-n${tn(p.nombre)}">${nom(p)}</div><div class="etq-b"><div class="etq-i"><img src="logo.png" alt=""><span>act. ${hoy}</span></div><div class="etq-p${fmt(p.precio).length > 7 ? ' largo' : ''}">${fmt(p.precio)}</div></div></div>`;
+  const una = etq.tam === '80' ? p => `<div class="etq"><img src="logo.png" alt="" class="etq-logo"><div class="etq-n${tn(p.nombre)}">${nom(p)}</div><div class="etq-p${fmt(p.precio).length > 7 ? ' largo' : ''}">${fmt(p.precio)}</div><span class="etq-f">act. ${hoy}</span></div>`
+    : etq.tam === '15' ? p => `<div class="etq"><div class="etq-n${tn(p.nombre)}">${nom(p)}</div><div class="etq-p${fmt(p.precio).length > 7 ? ' largo' : ''}">${fmt(p.precio)}</div></div>` : p => `<div class="etq"><div class="etq-n${tn(p.nombre)}">${nom(p)}</div><div class="etq-b"><div class="etq-i"><img src="logo.png" alt=""><span>act. ${hoy}</span></div><div class="etq-p${fmt(p.precio).length > 7 ? ' largo' : ''}">${fmt(p.precio)}</div></div></div>`;
   return `<div class="hoja-etq h${etq.tam}">${items.flatMap(p => Array(parseInt(etq.cant[p.k]) || 0).fill(p)).map(una).join('')}</div>`;
 }
 function venceTxt(v) {

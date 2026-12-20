@@ -106,6 +106,13 @@ footer{color:var(--muted);font-size:12px;padding-block:0 30px;text-align:center}
   #print.etqs{padding:0;font-family:"IBM Plex Sans",Arial,sans-serif}
   #print .hoja-etq{page:etiquetas;display:grid;grid-template-columns:repeat(3,60mm);width:180mm}
   #print .h25 .etq{height:25mm}
+  #print .h80 .etq{height:80mm;align-items:center;justify-content:space-between;text-align:center;padding:6mm 4mm 3mm}
+  #print .h80 .etq-logo{height:13mm;width:auto}
+  #print .h80 .etq-n{font-size:16pt;line-height:1.15;-webkit-line-clamp:4}
+  #print .h80 .etq-n.s2{font-size:13pt}#print .h80 .etq-n.s3{font-size:11pt;-webkit-line-clamp:5}
+  #print .h80 .etq-p{font-size:40pt}#print .h80 .etq-p.largo{font-size:33pt}
+  #print .h80 .etq-f{font:7pt "IBM Plex Sans",Arial,sans-serif;color:#444}
+  #print .h80 .etq-promo{font-size:9pt;padding:.8mm 1.5mm}
   #print .h15{grid-template-columns:repeat(2,70mm);width:140mm;margin:0 auto}
   #print .h15 .etq{height:15mm;flex-direction:row;align-items:center;gap:2mm;padding:1mm 2.5mm}
   #print .h15 .etq-n{flex:1;font-size:10pt;line-height:1.1}
