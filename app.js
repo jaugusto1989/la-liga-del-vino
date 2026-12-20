@@ -172,7 +172,7 @@ function vender() {
     ${dsc ? `<div class="sumline good"><span>Descuento${desc.t === '%' ? ' ' + esc(desc.v) + '%' : ''}</span><span class="num">−${fmt(dsc)}</span></div>` : ''}
     <div class="total"><span>${retiro ? 'Retiro' : bonif ? 'Bonificado' : 'Total'}</span><b class="num">${fmt(tot)}</b></div>
     ${retiro ? '' : `<label class="check"><input type="checkbox" id="bonif" ${bonif ? 'checked' : ''}> Bonificar esta venta (regalo o atención)</label>`}
-    ${dueno() && !bonif ? `<label class="check"><input type="checkbox" id="retiro" ${retiro ? 'checked' : ''}> Retiro de mercadería (uso propio)</label>` : ''}
+    ${!bonif ? `<label class="check"><input type="checkbox" id="retiro" ${retiro ? 'checked' : ''}> Retiro de mercadería (uso propio)</label>` : ''}
     ${retiro ? `<div><label for="motivo">Detalle (opcional)</label><input id="motivo" value="${esc(motivo)}" placeholder="Ej.: para la casa"></div>
     <p class="muted" style="margin:0">Descuenta el stock y nada más: no pasa por la caja ni genera ticket.</p>
     <button class="btn primary big" data-act="retirar" ${cart.length && !busy ? '' : 'disabled'}>${busy ? 'Registrando…' : 'Registrar retiro'}</button>` : bonif ? `<div><label for="motivo">Motivo o a quién fue</label><input id="motivo" value="${esc(motivo)}" placeholder="Ej.: regalo de cumpleaños para Juan"></div>
@@ -197,12 +197,7 @@ async function retirar() {
   const nota = 'Retiro uso propio' + (motivo.trim() ? ': ' + motivo.trim() : '');
   busy = true; render();
   try {
-    for (const [id, n] of q2) {
-      const act = (await q(sb.from('productos').select('stock').eq('id', id)))[0];
-      await q(sb.from('productos').update({ stock: (act ? act.stock : 0) - n }).eq('id', id));
-      await q(sb.from('stock_movimientos').insert({ producto_id: id, tipo: 'ajuste', cantidad: -n, usuario_id: U.id, nota }));
-    }
-    const u = [...q2.values()].reduce((a, b) => a + b, 0);
+    const u = await q(sb.rpc('retirar_mercaderia', { p_items: [...q2].map(([producto_id, cantidad]) => ({ producto_id, cantidad })), p_nota: nota }));
     cart = []; retiro = false; motivo = '';
     msg = ['ok', `Retiro registrado: ${u} ${u === 1 ? 'unidad' : 'unidades'} descontadas del stock.`];
     await cargar(); busy = false; render();
