@@ -324,11 +324,7 @@ function productos() {
   <div style="flex:1.2"><label for="pf_o">Ordenar</label><select id="pf_o">${[['nombre', 'Por nombre'], ['pdesc', 'Más caros primero'], ['pasc', 'Más baratos primero'], ['sasc', 'Menos stock primero']].map(([k, t]) => `<option value="${k}" ${pfil.orden === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
   <button class="btn${etq.on ? ' primary' : ''}" style="flex:none;white-space:nowrap" data-act="etq_on">${etq.on ? 'Cerrar etiquetas' : 'Etiquetas'}</button>
   ${dueno() ? `<button class="btn primary" style="flex:none;white-space:nowrap" data-act="nuevo">+ Producto</button>` : ''}</div>
-  ${etq.on ? `<div class="msg ok row" style="align-items:center;gap:8px 12px">
-    <span style="flex:3;min-width:200px">Poné cuántas etiquetas querés de cada producto y tocá <b>Imprimir</b>. Se arman en hojas A4 con líneas de corte.</span>
-    <select id="etq_tam" style="flex:none;width:auto" aria-label="Tamaño"><option value="25" ${etq.tam === '25' ? 'selected' : ''}>6 × 2,5 cm · con logo (33 por hoja)</option><option value="15" ${etq.tam === '15' ? 'selected' : ''}>7 × 1,5 cm · nombre y precio (36 por hoja)</option></select>
-    <button class="link" style="flex:none" data-act="etq_uno">1 a los que se ven</button><button class="link" style="flex:none" data-act="etq_cero">Limpiar</button>
-    <button class="btn primary" style="flex:none;white-space:nowrap" data-act="etq_print" id="etq_btn">Imprimir ${totEtq()} etiquetas</button></div>` : ''}
+  ${etq.on ? etqBar() : ''}
   <div class="tablewrap"><table id="tprod"><thead><tr>${etq.on ? '<th>Etiquetas</th>' : ''}<th>Producto</th><th>Código de barras</th>${dueno() ? '<th class="r">Costo</th><th>Perfil</th>' : ''}<th class="r">Venta</th><th class="r">Stock</th>${dueno() ? '<th></th>' : ''}</tr></thead><tbody>
   ${lista.map(p => `<tr data-id="${p.id}" data-txt="${esc((p.nombre + ' ' + (p.codigo_barras || '')).toLowerCase())}"${oculto(p) ? ' hidden' : ''}>
   ${etq.on ? `<td><input class="num" style="width:64px" data-etq="${p.id}" value="${etq.cant[p.id] || ''}" placeholder="0" inputmode="numeric" aria-label="Cantidad de etiquetas"></td>` : ''}
@@ -339,12 +335,21 @@ function productos() {
   ${dueno() ? `<td class="r"><button class="link" data-act="editar" data-id="${p.id}">Editar</button></td>` : ''}</tr>`).join('')}
   </tbody></table>${lista.length ? '' : pfil.rubro ? '<div class="empty">No hay productos en ese rubro.</div>' : `<div class="empty">Todavía no hay productos.${dueno() ? ' Cargá el primero con «+ Producto».' : ''}</div>`}</div></section>`;
 }
+function etqBar() {
+  return `<div class="msg ok row" style="align-items:center;gap:8px 12px">
+    <span style="flex:3;min-width:200px">Poné cuántas etiquetas querés de cada producto o promoción y tocá <b>Imprimir</b>. Se arman en hojas A4 con líneas de corte.</span>
+    <select id="etq_tam" style="flex:none;width:auto" aria-label="Tamaño"><option value="25" ${etq.tam === '25' ? 'selected' : ''}>6 × 2,5 cm · con logo (33 por hoja)</option><option value="15" ${etq.tam === '15' ? 'selected' : ''}>7 × 1,5 cm · nombre y precio (36 por hoja)</option></select>
+    <button class="link" style="flex:none" data-act="etq_uno">1 a los que se ven</button><button class="link" style="flex:none" data-act="etq_cero">Limpiar</button>
+    <button class="btn primary" style="flex:none;white-space:nowrap" data-act="etq_print" id="etq_btn">Imprimir ${totEtq()} etiquetas</button></div>`;
+}
 function etiquetasHTML() {
   const lista = dueno() ? D.productos : D.catalogo, hoy = new Date().toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' });
   // achica la letra del nombre según el largo, para que entre completo
   const tn = n => { const L = n.length, [a, b] = etq.tam === '15' ? [34, 42] : [48, 60]; return L <= a ? '' : L <= b ? ' s2' : ' s3'; };
-  const una = etq.tam === '15' ? p => `<div class="etq"><div class="etq-n${tn(p.nombre)}">${esc(p.nombre)}</div><div class="etq-p${fmt(p.precio).length > 7 ? ' largo' : ''}">${fmt(p.precio)}</div></div>` : p => `<div class="etq"><div class="etq-n${tn(p.nombre)}">${esc(p.nombre)}</div><div class="etq-b"><div class="etq-i"><img src="logo.png" alt=""><span>act. ${hoy}</span></div><div class="etq-p${fmt(p.precio).length > 7 ? ' largo' : ''}">${fmt(p.precio)}</div></div></div>`;
-  return `<div class="hoja-etq h${etq.tam}">${lista.flatMap(p => Array(parseInt(etq.cant[p.id]) || 0).fill(p)).map(una).join('')}</div>`;
+  const items = [...lista.map(p => ({ ...p, k: p.id })), ...(D.promos || []).map(c => ({ nombre: c.nombre, precio: c.precio, k: 'c:' + c.id, promo: true }))];
+  const nom = p => (p.promo ? '<b class="etq-promo">PROMO</b> ' : '') + esc(p.nombre);
+  const una = etq.tam === '15' ? p => `<div class="etq"><div class="etq-n${tn(p.nombre)}">${nom(p)}</div><div class="etq-p${fmt(p.precio).length > 7 ? ' largo' : ''}">${fmt(p.precio)}</div></div>` : p => `<div class="etq"><div class="etq-n${tn(p.nombre)}">${nom(p)}</div><div class="etq-b"><div class="etq-i"><img src="logo.png" alt=""><span>act. ${hoy}</span></div><div class="etq-p${fmt(p.precio).length > 7 ? ' largo' : ''}">${fmt(p.precio)}</div></div></div>`;
+  return `<div class="hoja-etq h${etq.tam}">${items.flatMap(p => Array(parseInt(etq.cant[p.k]) || 0).fill(p)).map(una).join('')}</div>`;
 }
 function venceTxt(v) {
   if (!v) return '';
@@ -396,9 +401,10 @@ async function guardarProducto(id) {
 const prodD = id => D.productos.find(p => p.id === id);
 const sumas = items => ({ sep: items.reduce((s, i) => s + (prodD(i.pid)?.precio || 0) * i.q, 0), cos: items.reduce((s, i) => s + (prodD(i.pid)?.costo_con_iva || 0) * i.q, 0) });
 function promos() {
-  return `<section class="panel stack" style="max-width:960px"><div class="row"><div style="flex:3"><h2 style="margin:0">Promociones y combos</h2><p class="muted" style="margin:4px 0 0">Le ponés un precio al combo. Al venderlo, se descuenta el stock de cada producto que lo forma.</p></div><button class="btn primary" style="flex:0;white-space:nowrap" data-act="ncombo" ${D.productos.length ? '' : 'disabled'}>+ Promoción</button></div>
-  ${D.promos.length ? `<div class="tablewrap"><table><thead><tr><th>Promoción</th><th>Incluye</th><th class="r">Por separado</th><th class="r">Precio promo</th><th class="r">Disponibles</th><th></th></tr></thead><tbody>
-  ${D.promos.map(c => { const { sep, cos } = sumas(c.items.map(i => ({ pid: i.producto_id, q: i.cantidad }))); return `<tr><td>${esc(c.nombre)}<div class="muted">${esc(c.codigo || 'sin código')}</div></td><td>${c.items.map(i => i.cantidad + '× ' + esc(i.nombre) + (D.productos.some(p => p.id === i.producto_id) ? '' : ' <span class="pill bad">dado de baja</span>')).join('<br>')}</td><td class="r num">${fmt(sep)}</td><td class="r num"><b>${fmt(c.precio)}</b><div class="muted">ganancia ${fmt(c.precio - cos)} · ${pctTxt(c.precio, cos)}</div></td><td class="r num">${c.disponibles}</td><td class="r"><button class="link" data-act="ecombo" data-id="${c.id}">Editar</button></td></tr>`; }).join('')}</tbody></table></div>`
+  return `<section class="panel stack" style="max-width:960px"><div class="row"><div style="flex:3"><h2 style="margin:0">Promociones y combos</h2><p class="muted" style="margin:4px 0 0">Le ponés un precio al combo. Al venderlo, se descuenta el stock de cada producto que lo forma.</p></div><button class="btn${etq.on ? ' primary' : ''}" style="flex:none;white-space:nowrap" data-act="etq_on">${etq.on ? 'Cerrar etiquetas' : 'Etiquetas'}</button><button class="btn primary" style="flex:0;white-space:nowrap" data-act="ncombo" ${D.productos.length ? '' : 'disabled'}>+ Promoción</button></div>
+  ${etq.on ? etqBar() : ''}
+  ${D.promos.length ? `<div class="tablewrap"><table id="tpromo"><thead><tr>${etq.on ? '<th>Etiquetas</th>' : ''}<th>Promoción</th><th>Incluye</th><th class="r">Por separado</th><th class="r">Precio promo</th><th class="r">Disponibles</th><th></th></tr></thead><tbody>
+  ${D.promos.map(c => { const { sep, cos } = sumas(c.items.map(i => ({ pid: i.producto_id, q: i.cantidad }))); return `<tr data-id="c:${c.id}">${etq.on ? `<td><input class="num" style="width:64px" data-etq="c:${c.id}" value="${etq.cant['c:' + c.id] || ''}" placeholder="0" inputmode="numeric" aria-label="Cantidad de etiquetas"></td>` : ''}<td>${esc(c.nombre)}<div class="muted">${esc(c.codigo || 'sin código')}</div></td><td>${c.items.map(i => i.cantidad + '× ' + esc(i.nombre) + (D.productos.some(p => p.id === i.producto_id) ? '' : ' <span class="pill bad">dado de baja</span>')).join('<br>')}</td><td class="r num">${fmt(sep)}</td><td class="r num"><b>${fmt(c.precio)}</b><div class="muted">ganancia ${fmt(c.precio - cos)} · ${pctTxt(c.precio, cos)}</div></td><td class="r num">${c.disponibles}</td><td class="r"><button class="link" data-act="ecombo" data-id="${c.id}">Editar</button></td></tr>`; }).join('')}</tbody></table></div>`
     : `<div class="empty">Todavía no hay promociones.${D.productos.length ? ' Creá la primera con «+ Promoción».' : ' Primero cargá productos.'}</div>`}</section>`;
 }
 function editCombo(id) {
@@ -533,7 +539,7 @@ document.addEventListener('click', e => {
       case 'cobrar': return cobrar();
       case 'cerrardlg': $('#dlg').close(); break;
       case 'etq_on': etq.on = !etq.on; break;
-      case 'etq_uno': document.querySelectorAll('#tprod tbody tr:not([hidden])').forEach(r => { if (!(parseInt(etq.cant[r.dataset.id]) > 0)) etq.cant[r.dataset.id] = 1; }); break;
+      case 'etq_uno': document.querySelectorAll('#tprod tbody tr:not([hidden]), #tpromo tbody tr').forEach(r => { if (!(parseInt(etq.cant[r.dataset.id]) > 0)) etq.cant[r.dataset.id] = 1; }); break;
       case 'etq_cero': etq.cant = {}; break;
       case 'etq_print': { if (!totEtq()) throw new Error('Poné cuántas etiquetas querés de al menos un producto.');
         const pr = $('#print'); pr.classList.add('etqs'); pr.innerHTML = etiquetasHTML();

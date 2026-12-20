@@ -109,6 +109,7 @@ footer{color:var(--muted);font-size:12px;padding-block:0 30px;text-align:center}
   #print .h15{grid-template-columns:repeat(2,70mm);width:140mm;margin:0 auto}
   #print .h15 .etq{height:15mm;flex-direction:row;align-items:center;gap:2mm;padding:1mm 2.5mm}
   #print .h15 .etq-n{flex:1;font-size:10pt;line-height:1.1}
+  #print .etq-promo{display:inline-block;-webkit-print-color-adjust:exact;print-color-adjust:exact;background:#000;color:#fff;font:700 6.5pt/1 "IBM Plex Sans",Arial,sans-serif;padding:.6mm 1mm;border-radius:.6mm;vertical-align:.4mm;letter-spacing:.04em}
   #print .etq-n.s2{font-size:10pt}#print .etq-n.s3{font-size:9pt;-webkit-line-clamp:3}
   #print .h15 .etq-n.s2{font-size:8.5pt}#print .h15 .etq-n.s3{font-size:7.5pt;-webkit-line-clamp:3}
   #print .h15 .etq-p{font-size:20pt}#print .h15 .etq-p.largo{font-size:17pt}#print .h30 .etq{height:30mm}
