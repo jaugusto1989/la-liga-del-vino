@@ -318,9 +318,43 @@ function cfgCaja() {
   <label class="check"><input type="checkbox" data-cfg="vendedor_puede_anular" ${D.config.vendedor_puede_anular ? 'checked' : ''}> El vendedor puede anular tickets</label>
   <label class="check"><input type="checkbox" data-cfg="vender_sin_stock" ${D.config.vender_sin_stock ? 'checked' : ''}> Permitir vender sin stock (el stock queda en negativo hasta que cargues mercadería)</label></section>`;
 }
+let lastCierre = null;
+async function verCierre(id, res) {
+  const [cj, rs, vs, ms] = await Promise.all([
+    q(sb.from('cajas').select('*').eq('id', id)).then(x => x[0]).catch(() => null),
+    q(sb.rpc('resumen_caja', { p_caja: id })),
+    q(sb.from('ventas').select('total,descuento,bonificada,costo_total,anulada').eq('caja_id', id)),
+    q(sb.from('caja_movimientos').select('*').eq('caja_id', id).order('fecha'))
+  ]);
+  const va = vs.filter(v => !v.anulada), c = cj || {};
+  const verEsp = dueno() || !D.config.cierre_ciego;
+  lastCierre = {
+    ap: c.apertura, ci: c.cierre || new Date().toISOString(), fondo: +c.fondo_inicial || 0,
+    n: va.filter(v => !v.bonificada).length, anul: vs.length - va.length,
+    fact: va.reduce((t, v) => t + +v.total, 0), dsc: va.reduce((t, v) => t + +v.descuento, 0),
+    bon: va.filter(v => v.bonificada).reduce((t, v) => t + +v.costo_total, 0),
+    medios: rs, movs: ms,
+    esp: verEsp ? (res?.esperado ?? c.efectivo_esperado) : null, cont: res?.contado ?? c.efectivo_contado,
+    dif: verEsp ? (res?.diferencia ?? c.diferencia) : null
+  };
+  dlg(`<h2>Cierre de caja</h2><div class="ticket">${cierreHTML(lastCierre)}</div>
+  <div class="row"><button class="btn" data-act="cerrardlg">Listo</button><button class="btn primary" data-act="cierreprint">Imprimir</button></div>`);
+}
+function cierreHTML(k) {
+  const L = (a, b) => `<div class="l"><span>${a}</span><span>${b}</span></div>`;
+  const com = k.medios.reduce((t, m) => t + +m.comision, 0);
+  return `<div class="c"><b>CIERRE DE CAJA</b><br>${k.ap ? fecha(k.ap) + ' ' + hora(k.ap) + ' a ' : ''}${fecha(k.ci)} ${hora(k.ci)}</div><hr>
+  ${L('Ventas', k.n)}${k.anul ? L('Anuladas', k.anul) : ''}${L('<b>Facturado</b>', '<b>' + fmt(k.fact) + '</b>')}${k.dsc ? L('Descuentos', fmt(k.dsc)) : ''}${k.bon ? L('Bonificado (costo)', fmt(k.bon)) : ''}<hr>
+  <div><b>Por medio de pago</b></div>
+  ${k.medios.length ? k.medios.map(m => L(esc(m.medio), fmt(m.bruto)) + (+m.comision ? L('&nbsp; comisión', '−' + fmt(m.comision)) : '')).join('') : '<div>Sin cobros</div>'}
+  ${com ? L('Neto a recibir', fmt(k.medios.reduce((t, m) => t + +m.neto, 0))) : ''}<hr>
+  <div><b>Efectivo</b></div>${L('Fondo inicial', fmt(k.fondo))}${L('Cobrado en efectivo', fmt(k.medios.filter(m => m.es_efectivo).reduce((t, m) => t + +m.bruto, 0)))}
+  ${k.movs.map(m => L((m.tipo === 'retiro' ? 'Retiro' : 'Ingreso') + (m.detalle ? ' ' + esc(m.detalle) : ''), (m.tipo === 'retiro' ? '−' : '') + fmt(m.monto))).join('')}
+  ${k.esp != null ? L('<b>Esperado</b>', '<b>' + fmt(k.esp) + '</b>') : ''}${L('<b>Contado</b>', '<b>' + fmt(k.cont) + '</b>')}${k.dif != null ? L('Diferencia', (k.dif > 0 ? '+' : '') + fmt(k.dif)) : ''}`;
+}
 function historial() {
-  return `<section class="panel stack"><h2>Cierres anteriores</h2>${D.cierres.length ? `<div class="tablewrap"><table><thead><tr><th>Cierre</th><th class="r">Esperado</th><th class="r">Contado</th><th class="r">Diferencia</th></tr></thead><tbody>
-  ${D.cierres.map(c => `<tr><td>${fecha(c.cierre)} ${hora(c.cierre)}</td><td class="r num">${fmt(c.efectivo_esperado)}</td><td class="r num">${fmt(c.efectivo_contado)}</td><td class="r"><span class="pill ${Math.abs(c.diferencia) < 1 ? 'ok' : c.diferencia < 0 ? 'bad' : 'warn'}">${c.diferencia > 0 ? '+' : ''}${fmt(c.diferencia)}</span></td></tr>`).join('')}</tbody></table></div>`
+  return `<section class="panel stack"><h2>Cierres anteriores</h2>${D.cierres.length ? `<div class="tablewrap"><table><thead><tr><th>Cierre</th><th class="r">Esperado</th><th class="r">Contado</th><th class="r">Diferencia</th><th></th></tr></thead><tbody>
+  ${D.cierres.map(c => `<tr><td>${fecha(c.cierre)} ${hora(c.cierre)}</td><td class="r num">${fmt(c.efectivo_esperado)}</td><td class="r num">${fmt(c.efectivo_contado)}</td><td class="r"><span class="pill ${Math.abs(c.diferencia) < 1 ? 'ok' : c.diferencia < 0 ? 'bad' : 'warn'}">${c.diferencia > 0 ? '+' : ''}${fmt(c.diferencia)}</span></td><td class="r"><button class="link" data-act="vercierre" data-id="${c.id}">Ver detalle</button></td></tr>`).join('')}</tbody></table></div>`
     : `<div class="empty">Cuando cierres la primera caja, aparece acá.</div>`}</section>`;
 }
 
@@ -579,8 +613,10 @@ document.addEventListener('click', e => {
         await q(sb.from('caja_movimientos').insert({ caja_id: D.caja.id, tipo: $('#mvt').value, monto: m, detalle: $('#mvd').value.trim() || null, usuario_id: U.id }));
         await cargarCaja(); msg = ['ok', 'Movimiento registrado.']; break; }
       case 'cerrar': { if ($('#contado').value.trim() === '') return $('#contado').focus();
-        const r = await q(sb.rpc('cerrar_caja', { p_contado: money($('#contado').value) }));
-        await cargar(); msg = ['ok', r.diferencia !== undefined ? `Caja cerrada. Diferencia: ${fmt(r.diferencia)}.` : 'Caja cerrada.']; break; }
+        const cid = D.caja.id, r = await q(sb.rpc('cerrar_caja', { p_contado: money($('#contado').value) }));
+        await cargar(); msg = ['ok', r.diferencia !== undefined ? `Caja cerrada. Diferencia: ${fmt(r.diferencia)}.` : 'Caja cerrada.']; render(); return verCierre(cid, r); }
+      case 'vercierre': return verCierre(id);
+      case 'cierreprint': $('#print').innerHTML = cierreHTML(lastCierre); window.print(); return;
       case 'nuevo': return editar(null);
       case 'editar': return editar(id);
       case 'guardar': return guardarProducto(id);
