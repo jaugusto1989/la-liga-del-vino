@@ -260,13 +260,16 @@ function ticket(v) {
 const ventaTicket = v => ({ ...v, items: v.venta_items.map(i => ({ n: i.descripcion, q: i.cantidad, pu: i.precio_unitario })), pagos: v.venta_pagos, cliente: D.clientes.find(c => c.id === v.cliente_id)?.nombre });
 
 /* ---------------- TICKETS ---------------- */
+let tkCaja = '', tkVentas = [];
+const tkLista = () => tkCaja ? tkVentas : D.ventas;
 function tickets() {
-  if (!D.caja) return `<section class="panel"><div class="empty">La caja está cerrada. Los tickets del día aparecen cuando la abrís y empezás a vender.</div></section>`;
-  const puede = dueno() || D.config.vendedor_puede_anular;
-  return `<section class="panel stack" style="max-width:960px"><h2>Tickets del día</h2>
-  <p class="muted" style="margin:0">Anular un ticket devuelve el stock, saca la plata de la caja y, si fue a cuenta corriente, se lo descuenta al cliente. Queda marcado como anulado con su motivo.${puede ? '' : ' Para anular, pedíselo al dueño.'}</p>
-  ${D.ventas.length ? `<div class="tablewrap"><table><thead><tr><th>#</th><th>Hora</th><th>Detalle</th><th>Cobro</th><th class="r">Total</th><th></th></tr></thead><tbody>
-  ${D.ventas.map(v => `<tr${v.anulada ? ' class="anul"' : ''}><td class="num">${v.numero}</td><td class="num">${hora(v.fecha)}</td><td>${v.venta_items.map(i => i.cantidad + '× ' + esc(i.descripcion)).join(', ')}${v.anulada ? `<div><span class="pill bad">Anulado</span> <span class="muted">${esc(v.anulada_motivo)}</span></div>` : v.bonificada ? `<div><span class="pill warn">Bonificado</span> <span class="muted">${esc(v.bonificacion_motivo)}</span></div>` : ''}</td>
+  const sel = dueno() && (D.cierres || []).length ? `<div style="max-width:340px"><label for="tk_c">Ver tickets de</label><select id="tk_c"><option value="">${D.caja ? 'Caja abierta (hoy)' : 'Elegí una caja'}</option>${D.cierres.map(c => `<option value="${c.id}" ${c.id === tkCaja ? 'selected' : ''}>Caja cerrada el ${fecha(c.cierre)} ${hora(c.cierre)}</option>`).join('')}</select></div>` : '';
+  if (!D.caja && !tkCaja) return `<section class="panel stack" style="max-width:960px">${sel}<div class="empty">La caja está cerrada. Los tickets del día aparecen cuando la abrís y empezás a vender.${sel ? ' Para ver los de días anteriores, elegí la caja arriba.' : ''}</div></section>`;
+  const puede = !tkCaja && (dueno() || D.config.vendedor_puede_anular), lista = tkLista();
+  return `<section class="panel stack" style="max-width:960px"><h2>${tkCaja ? 'Tickets de una caja cerrada' : 'Tickets del día'}</h2>${sel}
+  ${tkCaja ? `<div class="muted">${lista.length} tickets · total ${fmt(lista.filter(v => !v.anulada).reduce((t, v) => t + +v.total, 0))}</div>` : `<p class="muted" style="margin:0">Anular un ticket devuelve el stock, saca la plata de la caja y, si fue a cuenta corriente, se lo descuenta al cliente. Queda marcado como anulado con su motivo.${puede ? '' : ' Para anular, pedíselo al dueño.'}</p>`}
+  ${lista.length ? `<div class="tablewrap"><table><thead><tr><th>#</th><th>Hora</th><th>Detalle</th><th>Cobro</th><th class="r">Total</th><th></th></tr></thead><tbody>
+  ${lista.map(v => `<tr${v.anulada ? ' class="anul"' : ''}><td class="num">${v.numero}</td><td class="num">${tkCaja ? fecha(v.fecha) + ' ' : ''}${hora(v.fecha)}</td><td>${v.venta_items.map(i => i.cantidad + '× ' + esc(i.descripcion)).join(', ')}${v.anulada ? `<div><span class="pill bad">Anulado</span> <span class="muted">${esc(v.anulada_motivo)}</span></div>` : v.bonificada ? `<div><span class="pill warn">Bonificado</span> <span class="muted">${esc(v.bonificacion_motivo)}</span></div>` : ''}</td>
   <td class="muted">${v.bonificada ? '—' : v.venta_pagos.map(p => esc(medio(p.medio_pago_id).nombre)).join(' + ')}</td><td class="r num">${fmt(v.total)}</td>
   <td class="r" style="white-space:nowrap"><button class="link" data-act="vert" data-id="${v.id}">Ver</button>${!v.anulada && puede ? `<button class="link" data-act="anular" data-id="${v.id}">Anular</button>` : ''}</td></tr>`).join('')}
   </tbody></table></div>` : `<div class="empty">Todavía no hay ventas hoy.</div>`}</section>`;
@@ -306,6 +309,9 @@ function caja() {
       <div><label for="mvd">Detalle</label><input id="mvd" placeholder="Ej.: pago hielo"></div>
       <button class="btn" data-act="mov">Registrar</button></section>
     <section class="panel stack"><h2>Cerrar caja</h2>
+      ${ciego ? '' : `<div><b>Para controlar antes de cerrar</b>${D.resumen.length ? D.resumen.map(r => `<div class="sumline"><span>${esc(r.medio)}</span><span class="num">${fmt(r.bruto)}</span></div>`).join('') : '<div class="muted">Sin cobros todavía.</div>'}
+      <div class="sumline"><span>Efectivo en caja (con fondo y movimientos)</span><b class="num">${fmt(esperado)}</b></div>
+      <p class="muted" style="margin:4px 0 0">Compará tarjetas con el cierre del posnet y transferencias con la app del banco.</p></div>`}
       <div><label for="contado">Efectivo contado</label><input id="contado" class="num" inputmode="numeric" placeholder="${ciego ? 'Contá y cargá el total' : Math.round(esperado)}"></div>
       <p class="muted" style="margin:0">${ciego ? 'Cierre ciego: cargá lo que contaste. La diferencia la ve el dueño.' : 'Se compara lo contado con lo esperado y se guarda la diferencia.'}</p>
       <button class="btn primary" data-act="cerrar">Cerrar caja</button></section>
@@ -603,7 +609,7 @@ document.addEventListener('click', e => {
         await Promise.all([...pr.querySelectorAll('img')].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
         window.print(); pr.classList.remove('etqs'); pr.innerHTML = ''; return; }
       case 'imprimir': $('#print').innerHTML = ticketHTML(lastTicket); window.print(); return;
-      case 'vert': return ticket(ventaTicket(D.ventas.find(v => v.id === id)));
+      case 'vert': return ticket(ventaTicket(tkLista().find(v => v.id === id)));
       case 'anular': { const v = D.ventas.find(v => v.id === id);
         return dlg(`<h2>Anular ticket #${v.numero}</h2><p style="margin:0">${v.venta_items.map(i => i.cantidad + '× ' + esc(i.descripcion)).join(', ')} · <b>${fmt(v.total)}</b></p><div><label for="am">Motivo</label><input id="am" placeholder="Ej.: cobré con el medio equivocado"></div><div class="row"><button class="btn" data-act="cerrardlg">Volver</button><button class="btn primary" data-act="anularok" data-id="${v.id}">Anular ticket</button></div>`); }
       case 'anularok': { const m = $('#am').value.trim(); if (!m) return $('#am').focus();
@@ -665,6 +671,7 @@ document.addEventListener('change', e => {
   if (t.dataset.pago === 'm') { pagos[+t.dataset.i].m = t.value; return render(); }
   if (t.dataset.pago === 'monto') return render();
   if (t.id === 'cli') { cliente = t.value; return; }
+  if (t.id === 'tk_c') { tkCaja = t.value; if (!tkCaja) return render(); return q(sb.from('ventas').select('*,venta_items(*),venta_pagos(*)').eq('caja_id', tkCaja).order('numero', { ascending: false })).then(v => { tkVentas = v; render(); }).catch(e => toast(e.message, 'bad')); }
   if (t.id === 'dt') { desc.t = t.value; return render(); }
   if (t.id === 'etq_tam') { etq.tam = t.value; return; }
   if (t.id === 'pf_r' || t.id === 'pf_o') { pfil[t.id === 'pf_r' ? 'rubro' : 'orden'] = t.value; return render(); }
