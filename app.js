@@ -276,6 +276,18 @@ function tickets() {
 }
 
 /* ---------------- CAJA ---------------- */
+let cajaCalc = null;
+function cajaFinal() {
+  const el = $('#cajafin'), v = $('#contado')?.value.trim();
+  if (!el || !cajaCalc) return;
+  if (!v) { el.innerHTML = ''; return; }
+  const { fondo, mov, otros } = cajaCalc, cont = money(v), efv = cont - fondo - mov;
+  el.innerHTML = `<div class="sumline"><span>Efectivo contado</span><span class="num">${fmt(cont)}</span></div>
+  <div class="sumline"><span>− Cambio (fondo inicial)</span><span class="num">−${fmt(fondo)}</span></div>
+  ${mov ? `<div class="sumline"><span>${mov < 0 ? '+ Retiros' : '− Ingresos'} del día</span><span class="num">${mov < 0 ? '+' : '−'}${fmt(Math.abs(mov))}</span></div>` : ''}
+  <div class="sumline"><span>+ Otros medios</span><span class="num">${fmt(otros)}</span></div>
+  <div class="total"><span>Caja final del día</span><b class="num">${fmt(efv + otros)}</b></div>`;
+}
 function caja() {
   if (!D.caja) return `<div class="grid2"><section class="panel stack"><h2>Abrir la caja</h2>
     <div><label for="fondo">Fondo inicial en efectivo</label><input id="fondo" class="num" inputmode="numeric" placeholder="0"></div>
@@ -291,9 +303,12 @@ function caja() {
     const m = medio(r.medio_pago_id), acr = new Date(); acr.setDate(acr.getDate() + (m.dias_acreditacion || 0));
     return `<tr><td>${esc(r.medio)}</td><td class="r num">${fmt(r.bruto)}</td><td class="r num">${+r.comision ? '−' + fmt(r.comision) : '—'}</td><td class="r num">${fmt(r.neto)}</td><td class="r">${m.es_cuenta_corriente ? 'a cobrar' : m.dias_acreditacion ? fecha(acr) : 'en el día'}</td></tr>`;
   }).join('');
-  return `<div class="kpis"><div class="kpi"><span>Ventas</span><b>${va.length}</b></div><div class="kpi"><span>Facturado</span><b>${fmt(fact)}</b></div>
+  const otros = D.resumen.filter(r => !r.es_efectivo).reduce((s, r) => s + +r.bruto, 0);
+  cajaCalc = { fondo: +c.fondo_inicial, mov, otros };
+  return `${ciego ? '' : `<div class="kpis">${D.resumen.map(r => `<div class="kpi"><span>${esc(r.medio)}</span><b>${fmt(r.bruto)}</b></div>`).join('')}<div class="kpi"><span>Total vendido</span><b>${fmt(fact)}</b></div></div>`}
+  <div class="kpis"><div class="kpi"><span>Ventas</span><b>${va.length}</b></div>
     <div class="kpi"><span>Descuentos</span><b>${fmt(dscTot)}</b></div><div class="kpi"><span>Bonificado (a costo)</span><b>${fmt(bon)}</b></div>
-    ${ciego ? '' : `<div class="kpi"><span>Efectivo esperado</span><b>${fmt(esperado)}</b></div>`}</div>
+    ${ciego ? '' : `<div class="kpi"><span>Efectivo esperado en caja</span><b>${fmt(esperado)}</b></div>`}</div>
   <div class="grid2"><section class="panel stack">
     <h2>Por medio de pago</h2>
     <div class="tablewrap">${filas ? `<table><thead><tr><th>Medio</th><th class="r">Bruto</th><th class="r">Comisión</th><th class="r">Neto</th><th class="r">Acredita</th></tr></thead><tbody>${filas}</tbody></table>` : `<div class="empty">Todavía no hay cobros.</div>`}</div>
@@ -313,6 +328,7 @@ function caja() {
       <div class="sumline"><span>Efectivo en caja (con fondo y movimientos)</span><b class="num">${fmt(esperado)}</b></div>
       <p class="muted" style="margin:4px 0 0">Compará tarjetas con el cierre del posnet y transferencias con la app del banco.</p></div>`}
       <div><label for="contado">Efectivo contado</label><input id="contado" class="num" inputmode="numeric" placeholder="${ciego ? 'Contá y cargá el total' : Math.round(esperado)}"></div>
+      ${ciego ? '' : '<div id="cajafin"></div>'}
       <p class="muted" style="margin:0">${ciego ? 'Cierre ciego: cargá lo que contaste. La diferencia la ve el dueño.' : 'Se compara lo contado con lo esperado y se guarda la diferencia.'}</p>
       <button class="btn primary" data-act="cerrar">Cerrar caja</button></section>
     ${dueno() ? cfgCaja() : ''}
@@ -658,6 +674,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('input', e => {
   const t = e.target;
+  if (t.id === 'contado') return cajaFinal();
   if (t.id === 'scan') { qtxt = t.value; const pos = t.selectionStart; render(); const i = $('#scan'); i.setSelectionRange(pos, pos); return; }
   if (t.id === 'dv') { desc.v = t.value; const pos = t.selectionStart; render(); const i = $('#dv'); i.focus(); i.setSelectionRange(pos, pos); return; }
   if (t.dataset.pago === 'monto') { pagos[+t.dataset.i].monto = t.value; return; }
