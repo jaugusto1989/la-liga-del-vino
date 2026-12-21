@@ -323,6 +323,7 @@ function caja() {
       <div><label for="mvm">Monto</label><input id="mvm" class="num" inputmode="numeric"></div></div>
       <div><label for="mvd">Detalle</label><input id="mvd" placeholder="Ej.: pago hielo"></div>
       <button class="btn" data-act="mov">Registrar</button></section>
+    ${dueno() ? `<section class="panel stack"><h2>Administrar esta caja</h2><div class="row"><button class="btn" data-act="cjedit" data-id="${c.id}">Editar fondo</button><button class="btn" data-act="cjdel" data-id="${c.id}">Eliminar caja</button></div></section>` : ''}
     <section class="panel stack"><h2>Cerrar caja</h2>
       ${ciego ? '' : `<div><b>Para controlar antes de cerrar</b>${D.resumen.length ? D.resumen.map(r => `<div class="sumline"><span>${esc(r.medio)}</span><span class="num">${fmt(r.bruto)}</span></div>`).join('') : '<div class="muted">Sin cobros todavía.</div>'}
       <div class="sumline"><span>Efectivo en caja (con fondo y movimientos)</span><b class="num">${fmt(esperado)}</b></div>
@@ -376,7 +377,7 @@ function cierreHTML(k) {
 }
 function historial() {
   return `<section class="panel stack"><h2>Cierres anteriores</h2>${D.cierres.length ? `<div class="tablewrap"><table><thead><tr><th>Cierre</th><th class="r">Esperado</th><th class="r">Contado</th><th class="r">Diferencia</th><th></th></tr></thead><tbody>
-  ${D.cierres.map(c => `<tr><td>${fecha(c.cierre)} ${hora(c.cierre)}</td><td class="r num">${fmt(c.efectivo_esperado)}</td><td class="r num">${fmt(c.efectivo_contado)}</td><td class="r"><span class="pill ${Math.abs(c.diferencia) < 1 ? 'ok' : c.diferencia < 0 ? 'bad' : 'warn'}">${c.diferencia > 0 ? '+' : ''}${fmt(c.diferencia)}</span></td><td class="r"><button class="link" data-act="vercierre" data-id="${c.id}">Ver detalle</button></td></tr>`).join('')}</tbody></table></div>`
+  ${D.cierres.map(c => `<tr><td>${fecha(c.cierre)} ${hora(c.cierre)}</td><td class="r num">${fmt(c.efectivo_esperado)}</td><td class="r num">${fmt(c.efectivo_contado)}</td><td class="r"><span class="pill ${Math.abs(c.diferencia) < 1 ? 'ok' : c.diferencia < 0 ? 'bad' : 'warn'}">${c.diferencia > 0 ? '+' : ''}${fmt(c.diferencia)}</span></td><td class="r"><span style="white-space:nowrap"><button class="link" data-act="vercierre" data-id="${c.id}">Ver detalle</button> <button class="link" data-act="cjedit" data-id="${c.id}">Editar</button> <button class="link" data-act="cjdel" data-id="${c.id}">Eliminar</button></span></td></tr>`).join('')}</tbody></table></div>`
     : `<div class="empty">Cuando cierres la primera caja, aparece acá.</div>`}</section>`;
 }
 
@@ -638,6 +639,25 @@ document.addEventListener('click', e => {
         const cid = D.caja.id, r = await q(sb.rpc('cerrar_caja', { p_contado: money($('#contado').value) }));
         await cargar(); msg = ['ok', r.diferencia !== undefined ? `Caja cerrada. Diferencia: ${fmt(r.diferencia)}.` : 'Caja cerrada.']; render(); return verCierre(cid, r); }
       case 'vercierre': return verCierre(id);
+      case 'cjedit': { const c = D.caja?.id === id ? D.caja : D.cierres.find(x => x.id === id), cer = c.estado === 'cerrada';
+        return dlg(`<h2>Editar caja</h2><p class="muted" style="margin:0">Abierta el ${fecha(c.apertura)} ${hora(c.apertura)}${cer ? ` · cerrada el ${fecha(c.cierre)} ${hora(c.cierre)}` : ''}</p>
+        <div><label for="cj_f">Fondo inicial (cambio)</label><input id="cj_f" class="num" inputmode="numeric" value="${Math.round(c.fondo_inicial)}"></div>
+        ${cer ? `<div><label for="cj_c">Efectivo contado</label><input id="cj_c" class="num" inputmode="numeric" value="${Math.round(c.efectivo_contado)}"></div>` : ''}
+        <div class="row"><button class="btn" data-act="cerrardlg">Cancelar</button><button class="btn primary" data-act="cjeditok" data-id="${id}">Guardar</button></div>`); }
+      case 'cjeditok': { const c = D.caja?.id === id ? D.caja : D.cierres.find(x => x.id === id), f = money($('#cj_f').value), up = { fondo_inicial: f };
+        if (c.estado === 'cerrada') { const esp = +c.efectivo_esperado + f - +c.fondo_inicial, cont = money($('#cj_c').value); Object.assign(up, { efectivo_esperado: esp, efectivo_contado: cont, diferencia: cont - esp }); }
+        await q(sb.from('cajas').update(up).eq('id', id)); $('#dlg').close(); await cargar(); msg = ['ok', 'Caja actualizada.']; break; }
+      case 'cjdel': { const vs = await q(sb.from('ventas').select('id,anulada').eq('caja_id', id)), act = vs.filter(v => !v.anulada).length;
+        if (act) return dlg(`<h2>No se puede eliminar</h2><p style="margin:0">Esta caja tiene ${act} ${act === 1 ? 'venta' : 'ventas'}. Primero anulalas en <b>Tickets del día</b> (así vuelve el stock) y después eliminala.</p><div class="row"><button class="btn primary" data-act="cerrardlg">Entendido</button></div>`);
+        return dlg(`<h2>¿Eliminar esta caja?</h2><p style="margin:0">Se borran la caja, sus movimientos de efectivo${vs.length ? ` y ${vs.length} tickets anulados` : ''}. No se puede deshacer.</p><div class="row"><button class="btn" data-act="cerrardlg">Cancelar</button><button class="btn primary" data-act="cjdelok" data-id="${id}">Sí, eliminar</button></div>`); }
+      case 'cjdelok': { const vs = (await q(sb.from('ventas').select('id').eq('caja_id', id))).map(v => v.id), ms = (await q(sb.from('caja_movimientos').select('id').eq('caja_id', id))).map(m => m.id);
+        if (vs.length) await q(sb.from('cuenta_corriente').delete().in('venta_id', vs));
+        await q(sb.from('cuenta_corriente').delete().eq('caja_id', id));
+        if (ms.length) await q(sb.from('gastos').delete().in('caja_movimiento_id', ms));
+        await q(sb.from('caja_movimientos').delete().eq('caja_id', id));
+        await q(sb.from('ventas').delete().eq('caja_id', id));
+        await q(sb.from('cajas').delete().eq('id', id));
+        $('#dlg').close(); tkCaja = ''; await cargar(); msg = ['ok', 'Caja eliminada.']; break; }
       case 'cierreprint': $('#print').innerHTML = cierreHTML(lastCierre); window.print(); return;
       case 'nuevo': return editar(null);
       case 'editar': return editar(id);
