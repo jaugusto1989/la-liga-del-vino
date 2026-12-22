@@ -277,6 +277,14 @@ function tickets() {
 
 /* ---------------- CAJA ---------------- */
 let cajaCalc = null;
+const BILLETES = [20000, 10000, 2000, 1000, 500, 200, 100];
+function contarBilletes() {
+  let tot = 0; const det = [];
+  BILLETES.forEach(b => { const n = parseInt($(`[data-bill="${b}"]`).value) || 0; tot += n * b; $('#bt' + b).textContent = n ? fmt(n * b) : ''; if (n) det.push(`${n}×${b}`); });
+  const m = money($('[data-bill="m"]').value); if (m) { tot += m; det.push('monedas ' + m); }
+  $('#contado').value = tot || ''; billetesTxt = det.length ? 'Billetes: ' + det.join(', ') : null; cajaFinal();
+}
+let billetesTxt = null;
 function cajaFinal() {
   const el = $('#cajafin'), v = $('#contado')?.value.trim();
   if (!el || !cajaCalc) return;
@@ -328,6 +336,10 @@ function caja() {
       ${ciego ? '' : `<div><b>Para controlar antes de cerrar</b>${D.resumen.length ? D.resumen.map(r => `<div class="sumline"><span>${esc(r.medio)}</span><span class="num">${fmt(r.bruto)}</span></div>`).join('') : '<div class="muted">Sin cobros todavía.</div>'}
       <div class="sumline"><span>Efectivo en caja (con fondo y movimientos)</span><b class="num">${fmt(esperado)}</b></div>
       <p class="muted" style="margin:4px 0 0">Compará tarjetas con el cierre del posnet y transferencias con la app del banco.</p></div>`}
+      <details class="billetes"><summary>Contar billetes</summary><div class="stack" style="gap:6px;margin-top:8px">
+        ${BILLETES.map(b => `<div class="row" style="flex-wrap:nowrap;align-items:center"><span class="num" style="flex:none;width:72px">${fmt(b)}</span><span style="flex:none">×</span><input class="num" data-bill="${b}" inputmode="numeric" placeholder="0" style="width:80px;flex:none" aria-label="Billetes de ${b}"><span class="num muted" id="bt${b}" style="flex:1;text-align:right"></span></div>`).join('')}
+        <div class="row" style="flex-wrap:nowrap;align-items:center"><span style="flex:none;width:72px">Monedas</span><input class="num" data-bill="m" inputmode="numeric" placeholder="$ 0" style="width:118px;flex:none" aria-label="Monedas en pesos"></div>
+      </div></details>
       <div><label for="contado">Efectivo contado</label><input id="contado" class="num" inputmode="numeric" placeholder="${ciego ? 'Contá y cargá el total' : Math.round(esperado)}"></div>
       ${ciego ? '' : '<div id="cajafin"></div>'}
       <p class="muted" style="margin:0">${ciego ? 'Cierre ciego: cargá lo que contaste. La diferencia la ve el dueño.' : 'Se compara lo contado con lo esperado y se guarda la diferencia.'}</p>
@@ -636,7 +648,7 @@ document.addEventListener('click', e => {
         await q(sb.from('caja_movimientos').insert({ caja_id: D.caja.id, tipo: $('#mvt').value, monto: m, detalle: $('#mvd').value.trim() || null, usuario_id: U.id }));
         await cargarCaja(); msg = ['ok', 'Movimiento registrado.']; break; }
       case 'cerrar': { if ($('#contado').value.trim() === '') return $('#contado').focus();
-        const cid = D.caja.id, r = await q(sb.rpc('cerrar_caja', { p_contado: money($('#contado').value) }));
+        const cid = D.caja.id, r = await q(sb.rpc('cerrar_caja', { p_contado: money($('#contado').value), p_notas: billetesTxt })); billetesTxt = null;
         await cargar(); msg = ['ok', r.diferencia !== undefined ? `Caja cerrada. Diferencia: ${fmt(r.diferencia)}.` : 'Caja cerrada.']; render(); return verCierre(cid, r); }
       case 'vercierre': return verCierre(id);
       case 'vmedio': { const v = tkLista().find(x => x.id === id);
@@ -706,7 +718,8 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('input', e => {
   const t = e.target;
-  if (t.id === 'contado') return cajaFinal();
+  if (t.id === 'contado') { billetesTxt = null; return cajaFinal(); }
+  if (t.dataset.bill) return contarBilletes();
   if (t.id === 'scan') { qtxt = t.value; const pos = t.selectionStart; render(); const i = $('#scan'); i.setSelectionRange(pos, pos); return; }
   if (t.id === 'dv') { desc.v = t.value; const pos = t.selectionStart; render(); const i = $('#dv'); i.focus(); i.setSelectionRange(pos, pos); return; }
   if (t.dataset.pago === 'monto') { pagos[+t.dataset.i].monto = t.value; return; }
