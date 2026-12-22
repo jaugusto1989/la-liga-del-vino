@@ -271,7 +271,7 @@ function tickets() {
   ${lista.length ? `<div class="tablewrap"><table><thead><tr><th>#</th><th>Hora</th><th>Detalle</th><th>Cobro</th><th class="r">Total</th><th></th></tr></thead><tbody>
   ${lista.map(v => `<tr${v.anulada ? ' class="anul"' : ''}><td class="num">${v.numero}</td><td class="num">${tkCaja ? fecha(v.fecha) + ' ' : ''}${hora(v.fecha)}</td><td>${v.venta_items.map(i => i.cantidad + '× ' + esc(i.descripcion)).join(', ')}${v.anulada ? `<div><span class="pill bad">Anulado</span> <span class="muted">${esc(v.anulada_motivo)}</span></div>` : v.bonificada ? `<div><span class="pill warn">Bonificado</span> <span class="muted">${esc(v.bonificacion_motivo)}</span></div>` : ''}</td>
   <td class="muted">${v.bonificada ? '—' : v.venta_pagos.map(p => esc(medio(p.medio_pago_id).nombre)).join(' + ')}</td><td class="r num">${fmt(v.total)}</td>
-  <td class="r" style="white-space:nowrap"><button class="link" data-act="vert" data-id="${v.id}">Ver</button>${!v.anulada && puede ? `<button class="link" data-act="anular" data-id="${v.id}">Anular</button>` : ''}</td></tr>`).join('')}
+  <td class="r" style="white-space:nowrap"><button class="link" data-act="vert" data-id="${v.id}">Ver</button>${dueno() && !v.anulada && !v.bonificada && v.venta_pagos.length ? `<button class="link" data-act="vmedio" data-id="${v.id}">Medio de pago</button>` : ''}${!v.anulada && puede ? `<button class="link" data-act="anular" data-id="${v.id}">Anular</button>` : ''}</td></tr>`).join('')}
   </tbody></table></div>` : `<div class="empty">Todavía no hay ventas hoy.</div>`}</section>`;
 }
 
@@ -639,6 +639,18 @@ document.addEventListener('click', e => {
         const cid = D.caja.id, r = await q(sb.rpc('cerrar_caja', { p_contado: money($('#contado').value) }));
         await cargar(); msg = ['ok', r.diferencia !== undefined ? `Caja cerrada. Diferencia: ${fmt(r.diferencia)}.` : 'Caja cerrada.']; render(); return verCierre(cid, r); }
       case 'vercierre': return verCierre(id);
+      case 'vmedio': { const v = tkLista().find(x => x.id === id);
+        return dlg(`<h2>Medio de pago · ticket #${v.numero}</h2><p class="muted" style="margin:0">Cambia solo el medio; el monto queda igual. ${tkCaja ? 'La caja ya está cerrada: se recalcula su efectivo esperado y la diferencia.' : ''}</p>
+        ${v.venta_pagos.map(p => { const cc = medio(p.medio_pago_id).es_cuenta_corriente; return `<div><label for="vm${p.id}">${fmt(p.monto)}</label><select id="vm${p.id}" data-vp="${p.id}" ${cc ? 'disabled' : ''}>${D.medios.filter(m => cc || !m.es_cuenta_corriente).map(m => `<option value="${m.id}" ${m.id === p.medio_pago_id ? 'selected' : ''}>${esc(m.nombre)}</option>`).join('')}</select>${cc ? '<div class="muted">Cuenta corriente no se puede cambiar: anulá el ticket y hacelo de nuevo.</div>' : ''}</div>`; }).join('')}
+        <div class="row"><button class="btn" data-act="cerrardlg">Cancelar</button><button class="btn primary" data-act="vmediook" data-id="${id}">Guardar</button></div>`); }
+      case 'vmediook': { const v = tkLista().find(x => x.id === id);
+        for (const p of v.venta_pagos) { const sel = $(`[data-vp="${p.id}"]`); if (!sel || sel.disabled || sel.value === p.medio_pago_id) continue;
+          const m = medio(sel.value), acr = new Date(v.fecha); acr.setDate(acr.getDate() + (m.dias_acreditacion || 0));
+          await q(sb.from('venta_pagos').update({ medio_pago_id: m.id, comision: Math.round(p.monto * (+m.comision_pct || 0)) / 100, fecha_acreditacion: acr.toISOString().slice(0, 10) }).eq('id', p.id)); }
+        const cj = (await q(sb.from('cajas').select('*').eq('id', v.caja_id)))[0];
+        if (cj && cj.estado === 'cerrada') { const esp = +(await q(sb.rpc('efectivo_esperado', { p_caja: cj.id }))); await q(sb.from('cajas').update({ efectivo_esperado: esp, diferencia: +cj.efectivo_contado - esp }).eq('id', cj.id)); }
+        if (tkCaja) tkVentas = await q(sb.from('ventas').select('*,venta_items(*),venta_pagos(*)').eq('caja_id', tkCaja).order('numero', { ascending: false }));
+        $('#dlg').close(); await cargar(); msg = ['ok', `Ticket #${v.numero}: medio de pago actualizado.`]; break; }
       case 'cjedit': { const c = D.caja?.id === id ? D.caja : D.cierres.find(x => x.id === id), cer = c.estado === 'cerrada';
         return dlg(`<h2>Editar caja</h2><p class="muted" style="margin:0">Abierta el ${fecha(c.apertura)} ${hora(c.apertura)}${cer ? ` · cerrada el ${fecha(c.cierre)} ${hora(c.cierre)}` : ''}</p>
         <div><label for="cj_f">Fondo inicial (cambio)</label><input id="cj_f" class="num" inputmode="numeric" value="${Math.round(c.fondo_inicial)}"></div>
