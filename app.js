@@ -368,7 +368,7 @@ async function verCierre(id, res) {
     n: va.filter(v => !v.bonificada).length, anul: vs.length - va.length,
     fact: va.reduce((t, v) => t + +v.total, 0), dsc: va.reduce((t, v) => t + +v.descuento, 0),
     bon: va.filter(v => v.bonificada).reduce((t, v) => t + +v.costo_total, 0),
-    medios: rs, movs: ms,
+    medios: rs, movs: ms, notas: c.notas,
     esp: verEsp ? (res?.esperado ?? c.efectivo_esperado) : null, cont: res?.contado ?? c.efectivo_contado,
     dif: verEsp ? (res?.diferencia ?? c.diferencia) : null
   };
@@ -385,7 +385,7 @@ function cierreHTML(k) {
   ${com ? L('Neto a recibir', fmt(k.medios.reduce((t, m) => t + +m.neto, 0))) : ''}<hr>
   <div><b>Efectivo</b></div>${L('Fondo inicial', fmt(k.fondo))}${L('Cobrado en efectivo', fmt(k.medios.filter(m => m.es_efectivo).reduce((t, m) => t + +m.bruto, 0)))}
   ${k.movs.map(m => L((m.tipo === 'retiro' ? 'Retiro' : 'Ingreso') + (m.detalle ? ' ' + esc(m.detalle) : ''), (m.tipo === 'retiro' ? '−' : '') + fmt(m.monto))).join('')}
-  ${k.esp != null ? L('<b>Esperado</b>', '<b>' + fmt(k.esp) + '</b>') : ''}${L('<b>Contado</b>', '<b>' + fmt(k.cont) + '</b>')}${k.dif != null ? L('Diferencia', (k.dif > 0 ? '+' : '') + fmt(k.dif)) : ''}`;
+  ${k.esp != null ? L('<b>Esperado</b>', '<b>' + fmt(k.esp) + '</b>') : ''}${L('<b>Contado</b>', '<b>' + fmt(k.cont) + '</b>')}${k.dif != null ? L('Diferencia', (k.dif > 0 ? '+' : '') + fmt(k.dif)) : ''}${k.notas ? `<hr><div>${esc(k.notas)}</div>` : ''}`;
 }
 function historial() {
   return `<section class="panel stack"><h2>Cierres anteriores</h2>${D.cierres.length ? `<div class="tablewrap"><table><thead><tr><th>Cierre</th><th class="r">Esperado</th><th class="r">Contado</th><th class="r">Diferencia</th><th></th></tr></thead><tbody>
