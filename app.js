@@ -422,7 +422,7 @@ function productos() {
   ${dueno() ? `<td class="r num">${fmt(p.costo_con_iva)}<div class="muted">${p.sumar_iva ? '+IVA' : 'IVA incl.'}</div></td><td>${p.precio_manual != null ? '<span class="pill warn">Precio fijo</span>' : p.perfil ? esc(p.perfil) + ' +' + (+p.perfil_pct) + '%' : '—'}</td>` : ''}
   <td class="r num"><b>${fmt(p.precio)}</b></td>
   <td class="r num">${p.stock} ${p.stock <= p.stock_minimo ? '<span class="pill warn">bajo</span>' : ''}<div class="muted">mín. ${p.stock_minimo}</div></td>
-  ${dueno() ? `<td class="r"><button class="link" data-act="editar" data-id="${p.id}">Editar</button></td>` : ''}</tr>`).join('')}
+  ${dueno() ? `<td class="r" style="white-space:nowrap"><button class="link" data-act="sumst" data-id="${p.id}">+ Stock</button> <button class="link" data-act="editar" data-id="${p.id}">Editar</button></td>` : ''}</tr>`).join('')}
   </tbody></table>${lista.length ? '' : pfil.rubro ? '<div class="empty">No hay productos en ese rubro.</div>' : `<div class="empty">Todavía no hay productos.${dueno() ? ' Cargá el primero con «+ Producto».' : ''}</div>`}</div></section>`;
 }
 function etqBar() {
@@ -651,6 +651,18 @@ document.addEventListener('click', e => {
         const cid = D.caja.id, r = await q(sb.rpc('cerrar_caja', { p_contado: money($('#contado').value), p_notas: billetesTxt })); billetesTxt = null;
         await cargar(); msg = ['ok', r.diferencia !== undefined ? `Caja cerrada. Diferencia: ${fmt(r.diferencia)}.` : 'Caja cerrada.']; render(); return verCierre(cid, r); }
       case 'vercierre': return verCierre(id);
+      case 'sumst': { const p = D.productos.find(x => x.id === id);
+        dlg(`<h2>Sumar stock</h2><p style="margin:0"><b>${esc(p.nombre)}</b><br><span class="muted">Stock actual: ${p.stock}</span></p>
+        <div><label for="ss_n">Cantidad que entra</label><input id="ss_n" class="num" inputmode="numeric" placeholder="0"></div>
+        <div id="ss_t" class="muted"></div>
+        <div class="row"><button class="btn" data-act="cerrardlg">Cancelar</button><button class="btn primary" data-act="sumstok" data-id="${id}">Sumar</button></div>`);
+        const i = $('#ss_n'); i.focus(); i.oninput = () => { const n = parseInt(i.value) || 0; $('#ss_t').textContent = n ? `Queda en ${p.stock + n}` : ''; };
+        i.onkeydown = e => { if (e.key === 'Enter') $('[data-act="sumstok"]').click(); }; return; }
+      case 'sumstok': { const n = parseInt($('#ss_n').value) || 0; if (n <= 0) return $('#ss_n').focus();
+        const act = (await q(sb.from('productos').select('stock,nombre').eq('id', id)))[0];
+        await q(sb.from('productos').update({ stock: act.stock + n }).eq('id', id));
+        await q(sb.from('stock_movimientos').insert({ producto_id: id, tipo: 'ajuste', cantidad: n, usuario_id: U.id, nota: 'Ingreso manual' }));
+        $('#dlg').close(); await cargar(); msg = ['ok', `${act.nombre}: +${n} (ahora ${act.stock + n}).`]; break; }
       case 'p_xls': { const fil = [...D.productos].map(p => ({ Rubro: rubroDe(p) || 'Sin rubro', Producto: p.nombre, Código: p.codigo_barras || '', Stock: p.stock, 'Costo (con IVA)': Math.round(+p.costo_con_iva || 0), 'Precio venta': Math.round(+p.precio || 0), Vencimiento: p.vencimiento || '' })).sort((a, b) => a.Rubro.localeCompare(b.Rubro) || a.Producto.localeCompare(b.Producto));
         const ws = XLSX.utils.json_to_sheet(fil); ws['!cols'] = [{ wch: 16 }, { wch: 44 }, { wch: 15 }, { wch: 7 }, { wch: 14 }, { wch: 12 }, { wch: 12 }];
         const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Productos'); XLSX.writeFile(wb, `Productos La Liga del Vino ${new Date().toISOString().slice(0, 10)}.xlsx`); return; }
