@@ -412,7 +412,7 @@ function productos() {
   return `<section class="panel stack"><div class="row"><div style="flex:3"><label for="fp">Buscar</label><input id="fp" placeholder="Nombre o código" value="${esc(fpTxt)}"></div>
   <div style="flex:1.2"><label for="pf_r">Rubro</label><select id="pf_r"><option value="">Todos</option>${rubros.map(r => `<option ${pfil.rubro === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}<option value="_sin" ${pfil.rubro === '_sin' ? 'selected' : ''}>Sin rubro</option></select></div>
   <div style="flex:1.2"><label for="pf_o">Ordenar</label><select id="pf_o">${[['nombre', 'Por nombre'], ['pdesc', 'Más caros primero'], ['pasc', 'Más baratos primero'], ['sasc', 'Menos stock primero']].map(([k, t]) => `<option value="${k}" ${pfil.orden === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-  <button class="btn${etq.on ? ' primary' : ''}" style="flex:none;white-space:nowrap" data-act="etq_on">${etq.on ? 'Cerrar etiquetas' : 'Etiquetas'}</button>
+  ${dueno() ? '<button class="btn" style="flex:none;white-space:nowrap" data-act="p_xls">Exportar Excel</button>' : ''}  <button class="btn${etq.on ? ' primary' : ''}" style="flex:none;white-space:nowrap" data-act="etq_on">${etq.on ? 'Cerrar etiquetas' : 'Etiquetas'}</button>
   ${dueno() ? `<button class="btn primary" style="flex:none;white-space:nowrap" data-act="nuevo">+ Producto</button>` : ''}</div>
   ${etq.on ? etqBar() : ''}
   <div class="tablewrap"><table id="tprod"><thead><tr>${etq.on ? '<th>Etiquetas</th>' : ''}<th>Producto</th><th>Código de barras</th>${dueno() ? '<th class="r">Costo</th><th>Perfil</th>' : ''}<th class="r">Venta</th><th class="r">Stock</th>${dueno() ? '<th></th>' : ''}</tr></thead><tbody>
@@ -651,6 +651,9 @@ document.addEventListener('click', e => {
         const cid = D.caja.id, r = await q(sb.rpc('cerrar_caja', { p_contado: money($('#contado').value), p_notas: billetesTxt })); billetesTxt = null;
         await cargar(); msg = ['ok', r.diferencia !== undefined ? `Caja cerrada. Diferencia: ${fmt(r.diferencia)}.` : 'Caja cerrada.']; render(); return verCierre(cid, r); }
       case 'vercierre': return verCierre(id);
+      case 'p_xls': { const fil = [...D.productos].map(p => ({ Rubro: rubroDe(p) || 'Sin rubro', Producto: p.nombre, Código: p.codigo_barras || '', Stock: p.stock, 'Costo (con IVA)': Math.round(+p.costo_con_iva || 0), 'Precio venta': Math.round(+p.precio || 0), Vencimiento: p.vencimiento || '' })).sort((a, b) => a.Rubro.localeCompare(b.Rubro) || a.Producto.localeCompare(b.Producto));
+        const ws = XLSX.utils.json_to_sheet(fil); ws['!cols'] = [{ wch: 16 }, { wch: 44 }, { wch: 15 }, { wch: 7 }, { wch: 14 }, { wch: 12 }, { wch: 12 }];
+        const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Productos'); XLSX.writeFile(wb, `Productos La Liga del Vino ${new Date().toISOString().slice(0, 10)}.xlsx`); return; }
       case 'vmedio': { const v = tkLista().find(x => x.id === id);
         return dlg(`<h2>Medio de pago · ticket #${v.numero}</h2><p class="muted" style="margin:0">Cambia solo el medio; el monto queda igual. ${tkCaja ? 'La caja ya está cerrada: se recalcula su efectivo esperado y la diferencia.' : ''}</p>
         ${v.venta_pagos.map(p => { const cc = medio(p.medio_pago_id).es_cuenta_corriente; return `<div><label for="vm${p.id}">${fmt(p.monto)}</label><select id="vm${p.id}" data-vp="${p.id}" ${cc ? 'disabled' : ''}>${D.medios.filter(m => cc || !m.es_cuenta_corriente).map(m => `<option value="${m.id}" ${m.id === p.medio_pago_id ? 'selected' : ''}>${esc(m.nombre)}</option>`).join('')}</select>${cc ? '<div class="muted">Cuenta corriente no se puede cambiar: anulá el ticket y hacelo de nuevo.</div>' : ''}</div>`; }).join('')}
