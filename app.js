@@ -106,7 +106,7 @@ async function cargarCaja() {
 }
 
 /* ---------------- RENDER ---------------- */
-const TABS = [['vender', 'Vender'], ['tickets', 'Tickets del día'], ['caja', 'Caja del día'], ['productos', 'Productos'],
+const TABS = [['vender', 'Vender'], ['tickets', 'Tickets del día'], ['caja', 'Caja del día'], ['cajas', 'Cajas', 1], ['productos', 'Productos'],
   ['promos', 'Promociones', 1], ['compras', 'Compras', 1], ['clientes', 'Cuentas corrientes'], ['perfiles', 'Perfiles de ganancia', 1], ['ajustes', 'Ajustes', 1]];
 function render() {
   if (!U) return;
@@ -119,7 +119,7 @@ function render() {
   const bajos = D.catalogo.filter(p => p.stock_bajo);
   const banner = bajos.length ? `<div class="banner"><b>Stock bajo:</b> ${bajos.map(p => `${esc(p.nombre)} (${p.stock})`).join(' · ')}</div>` : '';
   const top = msg ? `<div class="msg ${msg[0]} topmsg">${esc(msg[1])}</div>` : '';
-  $('#app').innerHTML = banner + top + ({ vender, tickets, caja, productos, promos, clientes, perfiles, ajustes, ingreso, proveedores, compras })[tab]();
+  $('#app').innerHTML = banner + top + ({ vender, tickets, caja, cajas, productos, promos, clientes, perfiles, ajustes, ingreso, proveedores, compras })[tab]();
   if (tab === 'vender' && !$('#dlg').open) { const i = $('#scan'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
 }
 function dlg(html) { $('#dlgBody').oninput = null; $('#dlgBody').innerHTML = html; if (!$('#dlg').open) $('#dlg').showModal(); }
@@ -295,6 +295,74 @@ function cajaFinal() {
   ${mov ? `<div class="sumline"><span>${mov < 0 ? '+ Retiros' : '− Ingresos'} del día</span><span class="num">${mov < 0 ? '+' : '−'}${fmt(Math.abs(mov))}</span></div>` : ''}
   <div class="sumline"><span>+ Otros medios</span><span class="num">${fmt(otros)}</span></div>
   <div class="total"><span>Caja final del día</span><b class="num">${fmt(efv + otros)}</b></div>`;
+}
+/* ---------------- CAJAS (historial) ---------------- */
+let CJ = { mes: new Date().toISOString().slice(0, 7), lista: null, cargando: false, sel: null, det: null };
+async function cargarCajas() {
+  CJ.cargando = true;
+  const [y, m] = CJ.mes.split('-').map(Number), ini = new Date(y, m - 1, 1).toISOString(), fin = new Date(y, m, 1).toISOString();
+  const cs = await q(sb.from('cajas').select('*').gte('apertura', ini).lt('apertura', fin).order('apertura', { ascending: false }));
+  const ids = cs.map(c => c.id), vs = ids.length ? await q(sb.from('ventas').select('caja_id,total,anulada,bonificada,costo_total,venta_pagos(monto,comision,medio_pago_id)').in('caja_id', ids)) : [];
+  CJ.lista = cs.map(c => ({ ...c, ...totCaja(vs.filter(v => v.caja_id === c.id)) }));
+  CJ.cargando = false; render();
+}
+function totCaja(vs) {
+  const va = vs.filter(v => !v.anulada), med = {};
+  let com = 0;
+  va.forEach(v => v.venta_pagos.forEach(p => { med[p.medio_pago_id] = (med[p.medio_pago_id] || 0) + +p.monto; com += +p.comision; }));
+  return { nv: va.filter(v => !v.bonificada).length, anul: vs.length - va.length, tot: va.reduce((t, v) => t + +v.total, 0), bon: va.filter(v => v.bonificada).reduce((t, v) => t + +v.costo_total, 0), med, com };
+}
+async function abrirCaja(id) {
+  const [c] = await q(sb.from('cajas').select('*').eq('id', id));
+  const [vs, ms] = await Promise.all([q(sb.from('ventas').select('*,venta_items(*),venta_pagos(*)').eq('caja_id', id).order('numero')), q(sb.from('caja_movimientos').select('*').eq('caja_id', id).order('fecha'))]);
+  CJ.sel = id; CJ.det = { c, vs, ms, ...totCaja(vs) }; render(); scrollTo(0, 0);
+}
+const medNom = id => medio(id)?.nombre || '—';
+function cajas() {
+  if (CJ.sel && CJ.det) return cajaDetalle();
+  if (!CJ.lista) { if (!CJ.cargando) cargarCajas().catch(e => { CJ.cargando = false; toast(e.message, 'bad'); }); return '<section class="panel"><div class="empty">Cargando cajas…</div></section>'; }
+  const L = CJ.lista, mids = D.medios.filter(m => L.some(c => c.med[m.id])).map(m => m.id);
+  const sum = k => L.reduce((t, c) => t + (c[k] || 0), 0), smed = id => L.reduce((t, c) => t + (c.med[id] || 0), 0);
+  const cer = L.filter(c => c.estado === 'cerrada'), dif = cer.reduce((t, c) => t + +c.diferencia, 0);
+  return `<section class="panel stack"><div class="row" style="align-items:end;justify-content:space-between"><h2 style="margin:0">Resumen de cajas</h2>
+  <div style="flex:none"><label for="cj_mes">Mes</label><input type="month" id="cj_mes" value="${CJ.mes}"></div></div>
+  <div class="kpis"><div class="kpi"><span>Cajas</span><b>${L.length}</b></div><div class="kpi"><span>Ventas</span><b>${sum('nv')}</b></div><div class="kpi"><span>Total vendido</span><b>${fmt(sum('tot'))}</b></div>
+  <div class="kpi"><span>Comisiones</span><b>${fmt(sum('com'))}</b></div><div class="kpi"><span>Bonificado (costo)</span><b>${fmt(sum('bon'))}</b></div><div class="kpi"><span>Diferencias de caja</span><b class="${dif < 0 ? 'neg' : ''}">${dif > 0 ? '+' : ''}${fmt(dif)}</b></div></div>
+  ${mids.length ? `<div class="kpis">${mids.map(id => `<div class="kpi"><span>${esc(medNom(id))}</span><b>${fmt(smed(id))}</b></div>`).join('')}</div>` : ''}
+  </section>
+  <section class="panel stack"><h2>Cajas del mes</h2>${L.length ? `<div class="tablewrap"><table><thead><tr><th>Fecha</th><th>Estado</th><th class="r">Ventas</th>${mids.map(id => `<th class="r">${esc(medNom(id))}</th>`).join('')}<th class="r">Total</th><th class="r">Diferencia</th><th></th></tr></thead><tbody>
+  ${L.map(c => `<tr><td>${fecha(c.apertura)} <span class="muted">${hora(c.apertura)}${c.cierre ? ' a ' + hora(c.cierre) : ''}</span></td><td>${c.estado === 'cerrada' ? 'Cerrada' : '<span class="pill ok">Abierta</span>'}</td><td class="r num">${c.nv}</td>
+  ${mids.map(id => `<td class="r num">${c.med[id] ? fmt(c.med[id]) : '—'}</td>`).join('')}<td class="r num"><b>${fmt(c.tot)}</b></td>
+  <td class="r num">${c.estado === 'cerrada' ? `<span class="${+c.diferencia < 0 ? 'neg' : ''}">${+c.diferencia > 0 ? '+' : ''}${fmt(c.diferencia)}</span>` : '—'}</td><td class="r"><button class="link" data-act="cjver" data-id="${c.id}">Ver caja</button></td></tr>`).join('')}
+  </tbody><tfoot><tr><th>Total del mes</th><th></th><th class="r num">${sum('nv')}</th>${mids.map(id => `<th class="r num">${fmt(smed(id))}</th>`).join('')}<th class="r num">${fmt(sum('tot'))}</th><th class="r num">${dif > 0 ? '+' : ''}${fmt(dif)}</th><th></th></tr></tfoot></table></div>` : '<div class="empty">No hay cajas en este mes.</div>'}</section>`;
+}
+function cajaDetalle() {
+  const { c, vs, ms, med, com, nv, anul, tot, bon } = CJ.det, cer = c.estado === 'cerrada';
+  const ops = {}; vs.filter(v => !v.anulada).forEach(v => v.venta_pagos.forEach(p => ops[p.medio_pago_id] = (ops[p.medio_pago_id] || 0) + 1));
+  const comM = {}; vs.filter(v => !v.anulada).forEach(v => v.venta_pagos.forEach(p => comM[p.medio_pago_id] = (comM[p.medio_pago_id] || 0) + +p.comision));
+  const efId = Object.keys(med).filter(id => medio(id)?.es_efectivo), efe = efId.reduce((t, id) => t + med[id], 0);
+  const movT = ms.reduce((t, m) => t + (m.tipo === 'retiro' ? -m.monto : +m.monto), 0);
+  return `<div class="row" style="margin-bottom:12px"><button class="btn" data-act="cjvolver">← Volver al resumen</button></div>
+  <section class="panel stack"><div class="row" style="justify-content:space-between;align-items:baseline"><h2 style="margin:0">Caja del ${fecha(c.apertura)}</h2>
+  <span class="muted">Abierta ${hora(c.apertura)}${cer ? ` · cerrada ${fecha(c.cierre)} ${hora(c.cierre)}` : ' · <span class="pill ok">Abierta</span>'}</span></div>
+  <div class="kpis"><div class="kpi"><span>Ventas</span><b>${nv}</b></div><div class="kpi"><span>Total vendido</span><b>${fmt(tot)}</b></div><div class="kpi"><span>Ticket promedio</span><b>${fmt(nv ? tot / nv : 0)}</b></div>
+  <div class="kpi"><span>Anuladas</span><b>${anul}</b></div><div class="kpi"><span>Bonificado (costo)</span><b>${fmt(bon)}</b></div></div></section>
+  <div class="grid2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;margin-top:16px">
+  <section class="panel stack"><h2>Por medio de pago</h2><div class="tablewrap"><table><thead><tr><th>Medio</th><th class="r">Operaciones</th><th class="r">Bruto</th><th class="r">Comisión</th><th class="r">Neto</th></tr></thead><tbody>
+  ${Object.keys(med).map(id => `<tr><td>${esc(medNom(id))}</td><td class="r num">${ops[id]}</td><td class="r num">${fmt(med[id])}</td><td class="r num">${comM[id] ? '−' + fmt(comM[id]) : '—'}</td><td class="r num">${fmt(med[id] - comM[id])}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Sin cobros.</td></tr>'}
+  </tbody><tfoot><tr><th>Total</th><th></th><th class="r num">${fmt(tot)}</th><th class="r num">${com ? '−' + fmt(com) : '—'}</th><th class="r num">${fmt(tot - com)}</th></tr></tfoot></table></div></section>
+  <section class="panel stack"><h2>Efectivo</h2>
+  <div class="sumline"><span>Fondo inicial (cambio)</span><span class="num">${fmt(c.fondo_inicial)}</span></div>
+  <div class="sumline"><span>Cobrado en efectivo</span><span class="num">${fmt(efe)}</span></div>
+  ${ms.map(m => `<div class="sumline"><span>${m.tipo === 'retiro' ? 'Retiro' : 'Ingreso'} ${hora(m.fecha)}${m.detalle ? ' · ' + esc(m.detalle) : ''}</span><span class="num">${m.tipo === 'retiro' ? '−' : '+'}${fmt(m.monto)}</span></div>`).join('')}
+  <div class="sumline"><b>Esperado</b><b class="num">${fmt(cer ? c.efectivo_esperado : +c.fondo_inicial + efe + movT)}</b></div>
+  ${cer ? `<div class="sumline"><b>Contado</b><b class="num">${fmt(c.efectivo_contado)}</b></div><div class="sumline"><span>Diferencia</span><b class="num ${+c.diferencia < 0 ? 'neg' : ''}">${+c.diferencia > 0 ? '+' : ''}${fmt(c.diferencia)}</b></div>` : ''}
+  ${c.notas ? `<p class="muted" style="margin:6px 0 0">${esc(c.notas)}</p>` : ''}
+  ${cer ? `<div class="row"><button class="btn" data-act="cjedit" data-id="${c.id}">Editar</button><button class="btn" data-act="vercierre" data-id="${c.id}">Imprimir resumen</button></div>` : ''}</section></div>
+  <section class="panel stack" style="margin-top:16px"><h2>Tickets (${vs.length})</h2>${vs.length ? `<div class="tablewrap"><table><thead><tr><th>Nº</th><th>Hora</th><th>Detalle</th><th>Medio</th><th class="r">Total</th><th></th></tr></thead><tbody>
+  ${vs.map(v => `<tr${v.anulada ? ' class="anul"' : ''}><td class="num">${v.numero}</td><td class="num">${hora(v.fecha)}</td><td>${esc(v.venta_items.map(i => (i.cantidad > 1 ? i.cantidad + '× ' : '') + i.descripcion).join(', '))}${v.anulada ? ' <span class="pill bad">Anulado</span>' : v.bonificada ? ' <span class="pill">Bonificado</span>' : ''}</td>
+  <td>${esc(v.venta_pagos.map(p => medNom(p.medio_pago_id)).join(' + ') || '—')}</td><td class="r num">${fmt(v.total)}</td><td class="r" style="white-space:nowrap"><button class="link" data-act="cjvert" data-id="${v.id}">Ver</button></td></tr>`).join('')}
+  </tbody></table></div>` : '<div class="empty">Sin tickets.</div>'}</section>`;
 }
 function caja() {
   if (!D.caja) return `<div class="grid2"><section class="panel stack"><h2>Abrir la caja</h2>
@@ -609,7 +677,7 @@ function ajustes() {
 async function run(fn) { try { await fn(); } catch (e) { if ($('#dlg').open) { const b = $('#dlgBody'); b.querySelector('.msg.bad')?.remove(); b.insertAdjacentHTML('beforeend', `<div class="msg bad">${esc(e.message)}</div>`); } else toast(e.message, 'bad'); } }
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-tab],[data-act]'); if (!t) return;
-  if (t.dataset.tab) { tab = t.dataset.tab; msg = null; return render(); }
+  if (t.dataset.tab) { tab = t.dataset.tab; msg = null; if (tab === 'cajas') { CJ.lista = null; CJ.sel = null; } return render(); }
   const a = t.dataset.act, id = t.dataset.id, k = t.dataset.k;
   run(async () => {
     switch (a) {
@@ -651,6 +719,9 @@ document.addEventListener('click', e => {
         const cid = D.caja.id, r = await q(sb.rpc('cerrar_caja', { p_contado: money($('#contado').value), p_notas: billetesTxt })); billetesTxt = null;
         await cargar(); msg = ['ok', r.diferencia !== undefined ? `Caja cerrada. Diferencia: ${fmt(r.diferencia)}.` : 'Caja cerrada.']; render(); return verCierre(cid, r); }
       case 'vercierre': return verCierre(id);
+      case 'cjver': return abrirCaja(id);
+      case 'cjvolver': CJ.sel = null; CJ.det = null; CJ.lista = null; return render();
+      case 'cjvert': return ticket(ventaTicket(CJ.det.vs.find(v => v.id === id)));
       case 'sumst': { const p = D.productos.find(x => x.id === id);
         dlg(`<h2>Sumar stock</h2><p style="margin:0"><b>${esc(p.nombre)}</b><br><span class="muted">Stock actual: ${p.stock}</span></p>
         <div><label for="ss_n">Cantidad que entra</label><input id="ss_n" class="num" inputmode="numeric" placeholder="0"></div>
@@ -685,7 +756,7 @@ document.addEventListener('click', e => {
         <div class="row"><button class="btn" data-act="cerrardlg">Cancelar</button><button class="btn primary" data-act="cjeditok" data-id="${id}">Guardar</button></div>`); }
       case 'cjeditok': { const c = D.caja?.id === id ? D.caja : D.cierres.find(x => x.id === id), f = money($('#cj_f').value), up = { fondo_inicial: f };
         if (c.estado === 'cerrada') { const esp = +c.efectivo_esperado + f - +c.fondo_inicial, cont = money($('#cj_c').value); Object.assign(up, { efectivo_esperado: esp, efectivo_contado: cont, diferencia: cont - esp }); }
-        await q(sb.from('cajas').update(up).eq('id', id)); $('#dlg').close(); await cargar(); msg = ['ok', 'Caja actualizada.']; break; }
+        await q(sb.from('cajas').update(up).eq('id', id)); $('#dlg').close(); await cargar(); if (CJ.sel === id) await abrirCaja(id); msg = ['ok', 'Caja actualizada.']; break; }
       case 'cjdel': { const vs = await q(sb.from('ventas').select('id,anulada').eq('caja_id', id)), act = vs.filter(v => !v.anulada).length;
         if (act) return dlg(`<h2>No se puede eliminar</h2><p style="margin:0">Esta caja tiene ${act} ${act === 1 ? 'venta' : 'ventas'}. Primero anulalas en <b>Tickets del día</b> (así vuelve el stock) y después eliminala.</p><div class="row"><button class="btn primary" data-act="cerrardlg">Entendido</button></div>`);
         return dlg(`<h2>¿Eliminar esta caja?</h2><p style="margin:0">Se borran la caja, sus movimientos de efectivo${vs.length ? ` y ${vs.length} tickets anulados` : ''}. No se puede deshacer.</p><div class="row"><button class="btn" data-act="cerrardlg">Cancelar</button><button class="btn primary" data-act="cjdelok" data-id="${id}">Sí, eliminar</button></div>`); }
@@ -748,6 +819,7 @@ document.addEventListener('change', e => {
   if (t.dataset.pago === 'm') { pagos[+t.dataset.i].m = t.value; return render(); }
   if (t.dataset.pago === 'monto') return render();
   if (t.id === 'cli') { cliente = t.value; return; }
+  if (t.id === 'cj_mes') { CJ.mes = t.value || CJ.mes; CJ.lista = null; return render(); }
   if (t.id === 'tk_c') { tkCaja = t.value; if (!tkCaja) return render(); return q(sb.from('ventas').select('*,venta_items(*),venta_pagos(*)').eq('caja_id', tkCaja).order('numero', { ascending: false })).then(v => { tkVentas = v; render(); }).catch(e => toast(e.message, 'bad')); }
   if (t.id === 'dt') { desc.t = t.value; return render(); }
   if (t.id === 'etq_tam') { etq.tam = t.value; return; }
