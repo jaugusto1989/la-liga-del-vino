@@ -297,7 +297,19 @@ function cajaFinal() {
   <div class="total"><span>Caja final del día</span><b class="num">${fmt(efv + otros)}</b></div>`;
 }
 /* ---------------- CAJAS (historial) ---------------- */
+let PM = { medio: '', lista: null };
 let CJ = { mes: new Date().toISOString().slice(0, 7), lista: null, cargando: false, sel: null, det: null };
+async function cargarPagos() {
+  if (!PM.medio) { PM.lista = null; return render(); }
+  const [y, m] = CJ.mes.split('-').map(Number), ini = new Date(y, m - 1, 1).toISOString(), fin = new Date(y, m, 1).toISOString();
+  const [vp, cc] = await Promise.all([
+    q(sb.from('venta_pagos').select('monto,ventas!inner(numero,fecha,anulada,cliente_id)').eq('medio_pago_id', PM.medio).gte('ventas.fecha', ini).lt('ventas.fecha', fin)),
+    q(sb.from('cuenta_corriente').select('monto,fecha,cliente_id').eq('tipo', 'pago').eq('medio_pago_id', PM.medio).gte('fecha', ini).lt('fecha', fin))]);
+  const cli = id => D.clientes.find(c => c.id === id)?.nombre;
+  PM.lista = [...vp.filter(x => !x.ventas.anulada).map(x => ({ f: x.ventas.fecha, c: 'Ticket #' + x.ventas.numero, cli: cli(x.ventas.cliente_id), m: +x.monto })),
+    ...cc.map(x => ({ f: x.fecha, c: 'Cobro cuenta corriente', cli: cli(x.cliente_id), m: Math.abs(+x.monto) }))].sort((a, b) => a.f.localeCompare(b.f));
+  render();
+}
 async function cargarCajas() {
   CJ.cargando = true;
   const [y, m] = CJ.mes.split('-').map(Number), ini = new Date(y, m - 1, 1).toISOString(), fin = new Date(y, m, 1).toISOString();
@@ -329,6 +341,13 @@ function cajas() {
   <div class="kpis"><div class="kpi"><span>Cajas</span><b>${L.length}</b></div><div class="kpi"><span>Ventas</span><b>${sum('nv')}</b></div><div class="kpi"><span>Total vendido</span><b>${fmt(sum('tot'))}</b></div>
   <div class="kpi"><span>Comisiones</span><b>${fmt(sum('com'))}</b></div><div class="kpi"><span>Bonificado (costo)</span><b>${fmt(sum('bon'))}</b></div><div class="kpi"><span>Diferencias de caja</span><b class="${dif < 0 ? 'neg' : ''}">${dif > 0 ? '+' : ''}${fmt(dif)}</b></div></div>
   ${mids.length ? `<div class="kpis">${mids.map(id => `<div class="kpi"><span>${esc(medNom(id))}</span><b>${fmt(smed(id))}</b></div>`).join('')}</div>` : ''}
+  </section>
+  <section class="panel stack"><div class="row" style="align-items:end;justify-content:space-between"><h2 style="margin:0">Pagos por medio de pago</h2>
+  <div style="flex:none;min-width:220px"><label for="pm_m">Medio</label><select id="pm_m"><option value="">Elegí un medio…</option>${D.medios.map(m => `<option value="${m.id}" ${PM.medio === m.id ? 'selected' : ''}>${esc(m.nombre)}</option>`).join('')}</select></div></div>
+  ${PM.medio && PM.lista ? (PM.lista.length ? `<div class="tablewrap"><table><thead><tr><th>Fecha</th><th>Hora</th><th>Concepto</th><th>Cliente</th><th class="r">Monto</th></tr></thead><tbody>
+  ${PM.lista.map(x => `<tr><td>${fecha(x.f)}</td><td class="num">${hora(x.f)}</td><td>${esc(x.c)}</td><td>${esc(x.cli || '')}</td><td class="r num">${fmt(x.m)}</td></tr>`).join('')}
+  </tbody><tfoot><tr><th colspan="4">${PM.lista.length} pagos en el mes</th><th class="r num">${fmt(PM.lista.reduce((t, x) => t + x.m, 0))}</th></tr></tfoot></table></div>
+  <div class="row"><button class="btn" data-act="pm_print">Imprimir</button></div>` : '<div class="empty">No hay pagos con este medio en el mes.</div>') : PM.medio ? '<div class="empty">Cargando…</div>' : ''}
   </section>
   <section class="panel stack"><h2>Cajas del mes</h2>${L.length ? `<div class="tablewrap"><table><thead><tr><th>Fecha</th><th>Estado</th><th class="r">Ventas</th>${mids.map(id => `<th class="r">${esc(medNom(id))}</th>`).join('')}<th class="r">Total</th><th class="r">Diferencia</th><th></th></tr></thead><tbody>
   ${L.map(c => `<tr><td>${fecha(c.apertura)} <span class="muted">${hora(c.apertura)}${c.cierre ? ' a ' + hora(c.cierre) : ''}</span></td><td>${c.estado === 'cerrada' ? 'Cerrada' : '<span class="pill ok">Abierta</span>'}</td><td class="r num">${c.nv}</td>
@@ -721,6 +740,9 @@ document.addEventListener('click', e => {
         await cargar(); msg = ['ok', r.diferencia !== undefined ? `Caja cerrada. Diferencia: ${fmt(r.diferencia)}.` : 'Caja cerrada.']; render(); return verCierre(cid, r); }
       case 'vercierre': return verCierre(id);
       case 'cjver': return abrirCaja(id);
+      case 'pm_print': $('#print').innerHTML = `<div class="c"><img src="logo.png" alt="" class="tlogo"><b>PAGOS · ${esc(medNom(PM.medio).toUpperCase())}</b><br>${CJ.mes.split('-').reverse().join('/')}</div><hr>
+        ${PM.lista.map(x => `<div class="l"><span>${fecha(x.f)} ${hora(x.f)} ${esc(x.c.replace('Ticket ', '').replace('Cobro cuenta corriente', 'Cta cte'))}</span><span>${fmt(x.m)}</span></div>`).join('')}<hr>
+        <div class="l"><b>TOTAL (${PM.lista.length})</b><b>${fmt(PM.lista.reduce((t, x) => t + x.m, 0))}</b></div>`; window.print(); return;
       case 'cjvolver': CJ.sel = null; CJ.det = null; CJ.lista = null; return render();
       case 'cjvert': return ticket(ventaTicket(CJ.det.vs.find(v => v.id === id)));
       case 'sumst': { const p = D.productos.find(x => x.id === id);
@@ -827,7 +849,8 @@ document.addEventListener('change', e => {
   if (t.dataset.pago === 'm') { pagos[+t.dataset.i].m = t.value; return render(); }
   if (t.dataset.pago === 'monto') return render();
   if (t.id === 'cli') { cliente = t.value; return; }
-  if (t.id === 'cj_mes') { CJ.mes = t.value || CJ.mes; CJ.lista = null; return render(); }
+  if (t.id === 'cj_mes') { CJ.mes = t.value || CJ.mes; CJ.lista = null; if (PM.medio) cargarPagos().catch(e => toast(e.message, 'bad')); return render(); }
+  if (t.id === 'pm_m') { PM.medio = t.value; PM.lista = null; render(); return cargarPagos().catch(e => toast(e.message, 'bad')); }
   if (t.id === 'tk_c') { tkCaja = t.value; if (!tkCaja) return render(); return q(sb.from('ventas').select('*,venta_items(*),venta_pagos(*)').eq('caja_id', tkCaja).order('numero', { ascending: false })).then(v => { tkVentas = v; render(); }).catch(e => toast(e.message, 'bad')); }
   if (t.id === 'dt') { desc.t = t.value; return render(); }
   if (t.id === 'etq_tam') { etq.tam = t.value; return; }
