@@ -155,3 +155,4 @@ td .link{white-space:nowrap}
 
 .neg{color:var(--bad,#b3261e)}
 tfoot th{border-top:2px solid currentColor;padding-top:8px}
+select.falta{border-color:#b3261e;color:#b3261e}

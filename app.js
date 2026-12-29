@@ -25,6 +25,7 @@ let U = null, D = {}, tab = 'vender', msg = null, busy = false;
 let cart = [], pagos = [], cliente = '', qtxt = '', desc = { t: '%', v: '' }, bonif = false, retiro = false, motivo = '';
 let ce = null, lastTicket = null;
 const dueno = () => U && U.rol === 'dueno';
+const sinT = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const medio = id => (D.medios || []).find(m => m.id === id) || { nombre: '—' };
 const toast = (t, k = 'ok') => { msg = [k, t]; render(); };
 
@@ -108,12 +109,19 @@ async function cargarCaja() {
 /* ---------------- RENDER ---------------- */
 const TABS = [['vender', 'Vender'], ['tickets', 'Tickets del día'], ['caja', 'Caja del día'], ['cajas', 'Cajas', 1], ['productos', 'Productos'],
   ['promos', 'Promociones', 1], ['compras', 'Compras', 1], ['clientes', 'Cuentas corrientes'], ['perfiles', 'Perfiles de ganancia', 1], ['ajustes', 'Ajustes', 1]];
+const SIMPLE = ['vender', 'tickets', 'caja', 'clientes'];
+let avanzado = (() => { try { return localStorage.getItem('llv_avanzado') === '1'; } catch { return false; } })();
+function toggleAvanzado() {
+  avanzado = !avanzado; try { localStorage.setItem('llv_avanzado', avanzado ? '1' : '0'); } catch {}
+  if (!avanzado && !SIMPLE.includes(tab)) tab = 'vender';
+  render(); toast(avanzado ? 'Menú completo' : 'Menú simple', 'ok');
+}
 function render() {
   if (!U) return;
   $('#hdr').hidden = false;
   $('#marca').firstChild.textContent = D.config.nombre_local;
   $('#rolTxt').textContent = `${U.nombre} · ${dueno() ? 'Dueño' : 'Vendedor'}`;
-  $('#tabs').innerHTML = TABS.filter(t => !t[2] || dueno()).map(([k, n]) => `<button data-tab="${k}" aria-current="${tab === k}">${n}</button>`).join('');
+  $('#tabs').innerHTML = TABS.filter(t => (!t[2] || dueno()) && (avanzado || SIMPLE.includes(t[0]))).map(([k, n]) => `<button data-tab="${k}" aria-current="${tab === k}">${n}</button>`).join('');
   $('#status').innerHTML = (D.caja ? `<span class="pill ok">Caja abierta</span> desde ${hora(D.caja.apertura)}` : `<span class="pill bad">Caja cerrada</span>`)
     + ` <button class="link" data-act="clave">Cambiar contraseña</button> <button class="link" data-act="salir">Salir</button>`;
   const bajos = D.catalogo.filter(p => p.stock_bajo);
@@ -138,9 +146,9 @@ const subtotal = () => cart.reduce((s, l) => s + precioL(l) * l.q, 0);
 function descuento() { const sub = subtotal(), v = dec(desc.v); return Math.max(0, Math.min(sub, Math.round(desc.t === '%' ? sub * v / 100 : money(desc.v)))); }
 const totalCart = () => bonif || retiro ? 0 : subtotal() - descuento();
 function buscar(t) {
-  t = t.toLowerCase();
-  return [...D.promos.filter(c => c.nombre.toLowerCase().includes(t)).map(c => ({ k: 'c', id: c.id, n: c.nombre, pr: c.precio, st: c.disponibles })),
-    ...D.catalogo.filter(p => p.nombre.toLowerCase().includes(t)).map(p => ({ k: 'p', id: p.id, n: p.nombre, pr: p.precio, st: p.stock }))];
+  t = sinT(t);
+  return [...D.promos.filter(c => sinT(c.nombre).includes(t)).map(c => ({ k: 'c', id: c.id, n: c.nombre, pr: c.precio, st: c.disponibles })),
+    ...D.catalogo.filter(p => sinT(p.nombre).includes(t)).map(p => ({ k: 'p', id: p.id, n: p.nombre, pr: p.precio, st: p.stock }))];
 }
 function agregar(k, id) {
   const nc = cart.map(l => ({ ...l })), l = nc.find(l => l.k === k && l.id === id);
@@ -152,7 +160,7 @@ function agregar(k, id) {
 function vender() {
   const sub = subtotal(), dsc = bonif || retiro ? 0 : descuento(), tot = totalCart();
   const sug = qtxt && !/^\d{6,}$/.test(qtxt) ? buscar(qtxt).slice(0, 8) : [];
-  if (!pagos.length) pagos = [{ m: D.medios[0]?.id, monto: '' }];
+  if (!pagos.length) pagos = [{ m: '', monto: '' }];
   const pagado = pagos.reduce((s, x) => s + money(x.monto), 0), resta = tot - pagado;
   const usaCC = pagos.some(x => medio(x.m).es_cuenta_corriente);
   const rows = cart.map(l => `<tr><td>${esc(nombreL(l))}${l.k === 'c' ? ' <span class="pill ok">Promo</span><div class="muted">' + promo(l.id).items.map(i => i.cantidad + '× ' + esc(i.nombre)).join(' + ') + '</div>' : '<div class="muted">' + esc(prodC(l.id).codigo_barras || '') + '</div>'}</td>
@@ -180,7 +188,7 @@ function vender() {
     <button class="btn primary big" data-act="cobrar" ${cart.length && !busy ? '' : 'disabled'}>${busy ? 'Registrando…' : 'Registrar bonificación'}</button>` : `
     <div><label for="dv">Descuento</label><div class="row" style="flex-wrap:nowrap"><select id="dt" style="flex:0;min-width:64px" aria-label="Tipo de descuento"><option value="%" ${desc.t === '%' ? 'selected' : ''}>%</option><option value="$" ${desc.t === '$' ? 'selected' : ''}>$</option></select><input id="dv" class="num" inputmode="decimal" value="${esc(desc.v)}" placeholder="0" style="min-width:60px">${[10, 15].map(x => `<button class="btn" style="flex:none;min-width:0;padding:8px 10px" data-act="dq" data-v="${x}">${x}%</button>`).join('')}</div></div>
     <h2>Cobro</h2>
-    ${pagos.map((x, i) => `<div class="row"><div><label for="pm${i}">Medio</label><select id="pm${i}" data-pago="m" data-i="${i}">${D.medios.map(m => `<option value="${m.id}" ${m.id === x.m ? 'selected' : ''}>${esc(m.nombre)}</option>`).join('')}</select></div>
+    ${pagos.map((x, i) => `<div class="row"><div><label for="pm${i}">Medio</label><select id="pm${i}" data-pago="m" data-i="${i}"${x.m ? '' : ' class="falta"'}><option value="" ${x.m ? '' : 'selected'} disabled>Elegí la forma de pago…</option>${D.medios.map(m => `<option value="${m.id}" ${m.id === x.m ? 'selected' : ''}>${esc(m.nombre)}</option>`).join('')}</select></div>
       <div><label for="pa${i}">Monto</label><input id="pa${i}" class="num" inputmode="numeric" data-pago="monto" data-i="${i}" value="${esc(x.monto)}" placeholder="${Math.max(resta + money(x.monto), 0)}"></div>
       ${pagos.length > 1 ? `<button class="link" style="flex:0" data-act="delpago" data-i="${i}">Quitar</button>` : ''}</div>`).join('')}
     <button class="link" style="align-self:start" data-act="addpago">+ Dividir el pago en otro medio</button>
@@ -212,6 +220,8 @@ async function cobrar() {
   else {
     ps = pagos.map(x => ({ m: x.m, monto: money(x.monto) }));
     if (ps.length === 1 && !ps[0].monto) ps[0].monto = tot;
+    if (ps.some(x => !x.m && (x.monto > 0 || ps.length === 1))) { toast('Elegí la forma de pago antes de cobrar.', 'bad'); const sl = $('[data-pago="m"].falta'); if (sl) sl.focus(); return; }
+    ps = ps.filter(x => x.m);
     const pagado = ps.reduce((s, x) => s + x.monto, 0);
     if (pagado < tot - 0.5) return toast(`Falta cobrar ${fmt(tot - pagado)}.`, 'bad');
     vuelto = Math.round(pagado - tot);
@@ -496,7 +506,7 @@ function productos() {
   const rubros = [...new Set(todos.map(rubroDe).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   const ord = { nombre: (a, b) => a.nombre.localeCompare(b.nombre), pdesc: (a, b) => b.precio - a.precio, pasc: (a, b) => a.precio - b.precio, sasc: (a, b) => a.stock - b.stock };
   const lista = todos.filter(p => !pfil.rubro || (pfil.rubro === '_sin' ? !rubroDe(p) : rubroDe(p) === pfil.rubro)).sort(ord[pfil.orden]);
-  const oculto = p => !coincide((p.nombre + ' ' + (p.codigo_barras || '')).toLowerCase(), fpTxt);
+  const oculto = p => !coincide(sinT(p.nombre + ' ' + (p.codigo_barras || '')), fpTxt);
   return `<section class="panel stack"><div class="row"><div style="flex:3"><label for="fp">Buscar</label><input id="fp" placeholder="Nombre o código · usá -palabra para excluir" value="${esc(fpTxt)}"></div>
   <div style="flex:1.2"><label for="pf_r">Rubro</label><select id="pf_r"><option value="">Todos</option>${rubros.map(r => `<option ${pfil.rubro === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}<option value="_sin" ${pfil.rubro === '_sin' ? 'selected' : ''}>Sin rubro</option></select></div>
   <div style="flex:1.2"><label for="pf_o">Ordenar</label><select id="pf_o">${[['nombre', 'Por nombre'], ['pdesc', 'Más caros primero'], ['pasc', 'Más baratos primero'], ['sasc', 'Menos stock primero']].map(([k, t]) => `<option value="${k}" ${pfil.orden === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
@@ -504,7 +514,7 @@ function productos() {
   ${dueno() ? `<button class="btn primary" style="flex:none;white-space:nowrap" data-act="nuevo">+ Producto</button>` : ''}</div>
   ${etq.on ? etqBar() : ''}
   <div class="tablewrap"><table id="tprod"><thead><tr>${etq.on ? '<th>Etiquetas</th>' : ''}<th>Producto</th><th>Código de barras</th>${dueno() ? '<th class="r">Costo</th><th>Perfil</th>' : ''}<th class="r">Venta</th><th class="r">Stock</th>${dueno() ? '<th></th>' : ''}</tr></thead><tbody>
-  ${lista.map(p => `<tr data-id="${p.id}" data-txt="${esc((p.nombre + ' ' + (p.codigo_barras || '')).toLowerCase())}"${oculto(p) ? ' hidden' : ''}>
+  ${lista.map(p => `<tr data-id="${p.id}" data-txt="${esc(sinT(p.nombre + ' ' + (p.codigo_barras || '')))}"${oculto(p) ? ' hidden' : ''}>
   ${etq.on ? `<td><input class="num" style="width:64px" data-etq="${p.id}" value="${etq.cant[p.id] || ''}" placeholder="0" inputmode="numeric" aria-label="Cantidad de etiquetas"></td>` : ''}
   <td>${esc(p.nombre)}${venceTxt(p.vencimiento)}</td><td class="num">${esc(p.codigo_barras || '—')}</td>
   ${dueno() ? `<td class="r num">${fmt(p.costo_con_iva)}<div class="muted">${p.sumar_iva ? '+IVA' : 'IVA incl.'}</div></td><td>${p.precio_manual != null ? '<span class="pill warn">Precio fijo</span>' : p.perfil ? esc(p.perfil) + ' +' + (+p.perfil_pct) + '%' : '—'}</td>` : ''}
@@ -713,7 +723,7 @@ document.addEventListener('click', e => {
       case 'quitar': cart = cart.filter(l => !(l.k === k && l.id === id)); break;
       case 'vaciar': cart = []; pagos = []; desc = { t: '%', v: '' }; bonif = false; motivo = ''; break;
       case 'dq': desc = { t: '%', v: t.dataset.v }; break;
-      case 'addpago': pagos.push({ m: (D.medios[1] || D.medios[0]).id, monto: '' }); break;
+      case 'addpago': pagos.push({ m: '', monto: '' }); break;
       case 'delpago': pagos.splice(+t.dataset.i, 1); break;
       case 'cobrar': return cobrar();
       case 'retirar': return retirar();
@@ -841,7 +851,7 @@ document.addEventListener('input', e => {
   if (t.dataset.pago === 'monto') { pagos[+t.dataset.i].monto = t.value; return; }
   if (t.id === 'motivo') { motivo = t.value; return; }
   if (t.dataset.ce) { ce[t.dataset.ce] = t.value; return; }
-  if (t.id === 'fp') { const v = fpTxt = t.value.toLowerCase(); document.querySelectorAll('#tprod tbody tr').forEach(r => r.hidden = !coincide(r.dataset.txt, v)); }
+  if (t.id === 'fp') { const v = fpTxt = sinT(t.value); document.querySelectorAll('#tprod tbody tr').forEach(r => r.hidden = !coincide(r.dataset.txt, v)); }
   if (t.dataset.etq) { etq.cant[t.dataset.etq] = t.value; const b = $('#etq_btn'); if (b) b.textContent = `Imprimir ${totEtq()} etiquetas`; }
 });
 document.addEventListener('change', e => {
@@ -872,6 +882,7 @@ document.addEventListener('change', e => {
   });
 });
 document.addEventListener('keydown', e => {
+  if (e.ctrlKey && e.shiftKey && (e.key === 'M' || e.key === 'm') && U && dueno()) { e.preventDefault(); return toggleAvanzado(); }
   if (e.target.id !== 'scan' || e.key !== 'Enter') return;
   e.preventDefault(); const v = qtxt.trim(); if (!v) return;
   const p = D.catalogo.find(p => p.codigo_barras === v), c = D.promos.find(c => c.codigo && c.codigo.toLowerCase() === v.toLowerCase());
@@ -892,3 +903,4 @@ function dlgClave(recupero) {
   $('#cl1').focus();
 }
 window.addEventListener('DOMContentLoaded', iniciar);   // espera a que carguen todos los scripts
+document.addEventListener('dblclick', e => { if (e.target.closest('#marca') && U && dueno()) { getSelection().removeAllRanges(); toggleAvanzado(); } });
