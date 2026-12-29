@@ -173,7 +173,7 @@ function vender() {
     <input id="scan" class="scan" autocomplete="off" value="${esc(qtxt)}" placeholder="Código de barras, nombre o promo">
     ${sug.length ? `<ul class="sugs">${sug.map(s => `<li data-act="add" data-k="${s.k}" data-id="${s.id}"><span>${esc(s.n)}${s.k === 'c' ? ' <span class="pill ok">Promo</span>' : ''}</span><span class="num">${fmt(s.pr)} · stock ${s.st}</span></li>`).join('')}</ul>` : ''}</div>
     <div class="tablewrap">${cart.length ? `<table><thead><tr><th>Producto</th><th>Cant.</th><th class="r">Unit.</th><th class="r">Subtotal</th><th></th></tr></thead><tbody>${rows}</tbody></table>` : `<div class="empty">Todavía no hay productos en esta venta.</div>`}</div>
-    ${cart.length ? `<button class="link" style="align-self:start" data-act="vaciar">Vaciar venta</button>` : ''}
+    ${cart.length ? `<div class="row" style="justify-content:space-between"><button class="link" data-act="vaciar">Vaciar venta</button><button class="link" data-act="presup">Imprimir presupuesto</button></div>` : ''}
   </section>
   <aside class="panel stack">
     <div class="sumline"><span>Subtotal</span><span class="num">${fmt(sub)}</span></div>
@@ -750,6 +750,13 @@ document.addEventListener('click', e => {
         await cargar(); msg = ['ok', r.diferencia !== undefined ? `Caja cerrada. Diferencia: ${fmt(r.diferencia)}.` : 'Caja cerrada.']; render(); return verCierre(cid, r); }
       case 'vercierre': return verCierre(id);
       case 'cjver': return abrirCaja(id);
+      case 'presup': { const sub = subtotal(), dsc = descuento(), hoy = new Date(), vto = new Date(hoy); vto.setDate(vto.getDate() + 7);
+        $('#print').innerHTML = `<div class="c"><img src="logo.png" alt="" class="tlogo"><b>PRESUPUESTO</b><br>${fecha(hoy.toISOString())} ${hora(hoy.toISOString())}${cliente ? '<br>' + esc(D.clientes.find(c => c.id === cliente)?.nombre || '') : ''}</div><hr>
+        ${cart.map(l => `${tkNom(nombreL(l))}<div class="l"><span>${l.q} x ${fmt(precioL(l))}</span><span>${fmt(l.q * precioL(l))}</span></div>`).join('')}<hr>
+        ${dsc ? `<div class="l"><span>Subtotal</span><span>${fmt(sub)}</span></div><div class="l"><span>Descuento</span><span>-${fmt(dsc)}</span></div>` : ''}
+        <div class="l"><b>TOTAL</b><b>${fmt(sub - dsc)}</b></div><hr>
+        <div class="c">Válido hasta el ${fecha(vto.toISOString())}<br>Sujeto a disponibilidad de stock<br>No válido como factura</div>`;
+        window.print(); return; }
       case 'pm_print': $('#print').innerHTML = `<div class="c"><img src="logo.png" alt="" class="tlogo"><b>PAGOS · ${esc(medNom(PM.medio).toUpperCase())}</b><br>${CJ.mes.split('-').reverse().join('/')}</div><hr>
         ${PM.lista.map(x => `<div class="l"><span>${fecha(x.f)} ${hora(x.f)} ${esc(x.c.replace('Ticket ', '').replace('Cobro cuenta corriente', 'Cta cte'))}</span><span>${fmt(x.m)}</span></div>`).join('')}<hr>
         <div class="l"><b>TOTAL (${PM.lista.length})</b><b>${fmt(PM.lista.reduce((t, x) => t + x.m, 0))}</b></div>`; window.print(); return;
